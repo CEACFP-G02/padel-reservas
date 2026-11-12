@@ -11,6 +11,7 @@ import {
   ScheduleFormDialog,
   ScheduleFormDialogData,
 } from '../../schedule/pages/schedule-form.dialog';
+import { ApplyCourtDialog, ApplyCourtDialogData } from '../components/apply-court.dialog';
 import { openDayPopover } from '../components/day-popover';
 import { CellPick, ScheduleMatrix } from '../components/schedule-matrix';
 import { MatrixRow, NO_TEMPLATE, SchedulesFacade, TemplateResult } from '../schedules.facade';
@@ -29,6 +30,13 @@ function resultMessage({ applied, failed }: TemplateResult): string {
     return `No se pudo aplicar la plantilla a: ${names(failed)}.`;
   }
   return `Horario aplicado a ${courtCount(applied.length)}. No se pudo aplicar a: ${names(failed)}.`;
+}
+
+/** Spanish summary of applying one court to the others. */
+function courtResultMessage(source: string, { applied, failed }: TemplateResult): string {
+  return failed.length === 0
+    ? `Configuración de ${source} aplicada a ${courtCount(applied.length)}`
+    : `Aplicada a ${courtCount(applied.length)} · falló en ${names(failed)}`;
 }
 
 /**
@@ -82,6 +90,7 @@ function resultMessage({ applied, failed }: TemplateResult): string {
         [loading]="facade.loading()"
         (cellClick)="openCell($event)"
         (editWeek)="editWeek($event)"
+        (copyCourt)="applyCourt($event)"
       />
     </div>
 
@@ -206,6 +215,35 @@ export class ScheduleMatrixPage {
           this.notify(resultMessage(await this.facade.applyTemplateToAll()));
         } catch (error) {
           this.notify(error instanceof Error ? error.message : 'No se pudo aplicar la plantilla.');
+        }
+      });
+  }
+
+  /** Makes every other court identical to this one (week, slot price and slot length), after confirming. */
+  protected applyCourt(courtId: number): void {
+    const source = this.facade.weekMatrix().find((row) => row.court.id === courtId);
+    const targets = this.facade.courts().filter((court) => court.id !== courtId);
+    if (!source) {
+      return;
+    }
+    if (targets.length === 0) {
+      this.notify('No hay otras pistas activas.');
+      return;
+    }
+    const data: ApplyCourtDialogData = { source, targets };
+    this.dialog
+      .open<ApplyCourtDialog, ApplyCourtDialogData, boolean>(ApplyCourtDialog, { data })
+      .afterClosed()
+      .subscribe(async (confirmed) => {
+        if (!confirmed) {
+          return;
+        }
+        try {
+          this.notify(
+            courtResultMessage(source.court.name, await this.facade.applyCourtToAll(courtId)),
+          );
+        } catch (error) {
+          this.notify(error instanceof Error ? error.message : 'No se pudo aplicar la pista.');
         }
       });
   }

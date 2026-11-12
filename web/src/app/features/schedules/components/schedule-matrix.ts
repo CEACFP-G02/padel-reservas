@@ -7,7 +7,8 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { DayOfWeek } from '../../../shared/models';
 import { COURT_TYPE_LABELS } from '../../court/court-labels';
 import { DAYS } from '../../schedule/schedule-labels';
-import { MatrixRow } from '../schedules.facade';
+import { SHORT_DAY_LABELS } from '../schedule-matrix.utils';
+import { MatrixRow, NO_SOURCE_SCHEDULE } from '../schedules.facade';
 import { ScheduleCell } from './schedule-cell';
 
 /** A clicked cell: its court row, its day and the element to anchor the popover to. */
@@ -16,16 +17,6 @@ export interface CellPick {
   day: DayOfWeek;
   anchor: HTMLElement;
 }
-
-const SHORT_DAYS: Record<DayOfWeek, string> = {
-  MONDAY: 'LUN',
-  TUESDAY: 'MAR',
-  WEDNESDAY: 'MIÉ',
-  THURSDAY: 'JUE',
-  FRIDAY: 'VIE',
-  SATURDAY: 'SÁB',
-  SUNDAY: 'DOM',
-};
 
 /** The day whose cell invites to create a missing schedule. */
 const MIDDLE_DAY: DayOfWeek = 'THURSDAY';
@@ -83,6 +74,18 @@ const MIDDLE_DAY: DayOfWeek = 'THURSDAY';
             </div>
           }
           <div class="edit-col" role="cell">
+            <span data-testid="copy-court-tip" [matTooltip]="row.missing ? noSchedule : copyHint">
+              <button
+                matIconButton
+                type="button"
+                data-testid="copy-court"
+                [disabled]="row.missing"
+                [attr.aria-label]="'Aplicar ' + row.court.name + ' a todas las demás pistas'"
+                (click)="copyCourt.emit(row.court.id)"
+              >
+                <mat-icon>content_copy</mat-icon>
+              </button>
+            </span>
             <button
               matIconButton
               type="button"
@@ -114,7 +117,7 @@ const MIDDLE_DAY: DayOfWeek = 'THURSDAY';
   `,
   styles: `
     .matrix {
-      --columns: minmax(180px, 1.4fr) repeat(7, minmax(88px, 1fr)) 56px;
+      --columns: minmax(180px, 1.4fr) repeat(7, minmax(88px, 1fr)) 96px;
     }
     .row {
       display: grid;
@@ -174,7 +177,7 @@ const MIDDLE_DAY: DayOfWeek = 'THURSDAY';
     }
     .edit-col {
       display: flex;
-      justify-content: center;
+      justify-content: flex-end;
     }
     .skeleton.line {
       display: block;
@@ -221,9 +224,13 @@ export class ScheduleMatrix {
   readonly loading = input(false);
   readonly cellClick = output<CellPick>();
   readonly editWeek = output<MatrixRow>();
+  /** Apply this court (by id) to all the other courts. */
+  readonly copyCourt = output<number>();
+  protected readonly copyHint = 'Aplicar esta pista a todas las demás';
+  protected readonly noSchedule = NO_SOURCE_SCHEDULE;
 
   protected readonly days = DAYS;
-  protected readonly shortDays = SHORT_DAYS;
+  protected readonly shortDays = SHORT_DAY_LABELS;
   protected readonly typeLabels = COURT_TYPE_LABELS;
   protected readonly middleDay = MIDDLE_DAY;
   protected readonly skeletons = [1, 2, 3];

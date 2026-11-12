@@ -298,4 +298,83 @@ describe('SchedulesFacade', () => {
       );
     });
   });
+
+  describe('applyCourtToAll', () => {
+    const pc4: Court = { id: 4, name: 'PE-04', type: CourtType.GLASS, indoor: false, active: true };
+    const courtsUrl = (r: { url: string }) => r.url === `${API}/courts`;
+
+    /** PC-01 (with schedule), PC-02 (none), PC-03 and PE-04 (with schedule). */
+    async function loadedFour(): Promise<void> {
+      const loading = facade.loadMatrix();
+      http.expectOne(courtsUrl).flush(pageOf([pc1, pc2, pc3, pc4]));
+      await Promise.resolve();
+      http.expectOne(scheduleUrl(1)).flush(schedule);
+      http
+        .expectOne(scheduleUrl(2))
+        .flush({ status: 404 }, { status: 404, statusText: 'Not Found' });
+      http.expectOne(scheduleUrl(3)).flush(template);
+      http.expectOne(scheduleUrl(4)).flush(template);
+      await loading;
+    }
+
+    /** Answers the reload that follows the copy. */
+    async function reload(): Promise<void> {
+      await new Promise((resolve) => setTimeout(resolve));
+      http.expectOne(courtsUrl).flush(pageOf([pc1, pc2, pc3, pc4]));
+      await Promise.resolve();
+      [1, 2, 3, 4].forEach((id) => http.expectOne(scheduleUrl(id)).flush(schedule));
+    }
+
+    it("PUTs the source's week, price and slot length once to every other court, and nothing else", async () => {
+      await loadedFour();
+
+      const applying = facade.applyCourtToAll(1);
+      const puts = http.match((r) => r.method === 'PUT');
+      expect(puts.map((r) => r.request.url)).toEqual([
+        scheduleUrl(2),
+        scheduleUrl(3),
+        scheduleUrl(4),
+      ]);
+      expect(puts.every((r) => JSON.stringify(r.request.body) === JSON.stringify(schedule))).toBe(
+        true,
+      );
+      http.expectNone((r) => r.method === 'PATCH' || r.method === 'PUT');
+      puts.forEach((r) => r.flush(schedule));
+      await reload();
+
+      expect(await applying).toEqual({ applied: [pc2, pc3, pc4], failed: [] });
+    });
+
+    it('names the courts that failed and keeps the others applied', async () => {
+      await loadedFour();
+
+      const applying = facade.applyCourtToAll(1);
+      http.expectOne(scheduleUrl(2)).flush(schedule);
+      http.expectOne(scheduleUrl(3)).flush(null, { status: 500, statusText: 'Error' });
+      http
+        .expectOne(scheduleUrl(4))
+        .flush({ status: 404 }, { status: 404, statusText: 'Not Found' });
+      await reload();
+
+      expect(await applying).toEqual({ applied: [pc2], failed: [pc3, pc4] });
+    });
+
+    it('reloads the matrix once every court has answered', async () => {
+      await loadedFour();
+
+      const applying = facade.applyCourtToAll(1);
+      http.match((r) => r.method === 'PUT').forEach((r) => r.flush(schedule));
+      await reload();
+      await applying;
+
+      expect(facade.weekMatrix().every((row) => !row.missing)).toBe(true);
+    });
+
+    it('rejects a source court without schedule and writes nothing', async () => {
+      await loadedFour();
+
+      await expect(facade.applyCourtToAll(2)).rejects.toThrow('Esta pista no tiene horario');
+      http.expectNone((r) => r.method === 'PUT');
+    });
+  });
 });

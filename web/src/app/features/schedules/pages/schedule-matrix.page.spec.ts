@@ -11,9 +11,11 @@ import { provideSpanishLocale } from '../../../core/locale/spanish-locale';
 import { Court, CourtType, Schedule } from '../../../shared/models';
 import { ConfirmDialog } from '../../../shared/ui/confirm-dialog/confirm.dialog';
 import { DAYS } from '../../schedule/schedule-labels';
+import { ScheduleError } from '../../schedule/schedule.facade';
 import { ScheduleFormDialog } from '../../schedule/pages/schedule-form.dialog';
 import { rangesOf } from '../schedule-matrix.utils';
 import { MatrixRow, SchedulesFacade, TemplateResult } from '../schedules.facade';
+import { ApplyCourtDialog } from '../components/apply-court.dialog';
 import { ScheduleMatrixPage } from './schedule-matrix.page';
 
 describe('ScheduleMatrixPage', () => {
@@ -42,6 +44,7 @@ describe('ScheduleMatrixPage', () => {
     loadMatrix: ReturnType<typeof vi.fn>;
     setTemplate: ReturnType<typeof vi.fn>;
     applyTemplateToAll: ReturnType<typeof vi.fn>;
+    applyCourtToAll: ReturnType<typeof vi.fn>;
     copyDayToWeek: ReturnType<typeof vi.fn>;
   };
   let dialog: { open: ReturnType<typeof vi.fn> };
@@ -60,6 +63,7 @@ describe('ScheduleMatrixPage', () => {
       loadMatrix: vi.fn().mockResolvedValue(undefined),
       setTemplate: vi.fn(),
       applyTemplateToAll: vi.fn(),
+      applyCourtToAll: vi.fn(),
       copyDayToWeek: vi.fn(),
     };
     dialog = { open: vi.fn() };
@@ -263,6 +267,83 @@ describe('ScheduleMatrixPage', () => {
       await flush();
 
       expect(facade.applyTemplateToAll).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Aplicar esta pista a todas', () => {
+    const pe3: Court = { id: 3, name: 'PE-03', type: CourtType.GLASS, indoor: false, active: true };
+
+    async function copyFirstCourt(result: TemplateResult | Error, confirmed = true) {
+      const element = render();
+      facade.courts.set([pc1, pc2, pe3]);
+      facade.weekMatrix.set([row(pc1, schedule), row(pc2, null), row(pe3, null)]);
+      fixture.detectChanges();
+      dialogClosingWith(confirmed);
+      if (result instanceof Error) {
+        facade.applyCourtToAll.mockRejectedValue(result);
+      } else {
+        facade.applyCourtToAll.mockResolvedValue(result);
+      }
+
+      byTestId(element, 'copy-court').click();
+      await flush();
+    }
+
+    it('confirms with the source and every other court, then applies it', async () => {
+      await copyFirstCourt({ applied: [pc2, pe3], failed: [] });
+
+      expect(dialog.open).toHaveBeenCalledWith(ApplyCourtDialog, {
+        data: { source: row(pc1, schedule), targets: [pc2, pe3] },
+      });
+      expect(facade.applyCourtToAll).toHaveBeenCalledWith(1);
+      expect(snackBar.open).toHaveBeenCalledWith(
+        'Configuración de PC-01 aplicada a 2 pistas',
+        'OK',
+        expect.anything(),
+      );
+    });
+
+    it('names every court that failed', async () => {
+      await copyFirstCourt({ applied: [pc2], failed: [pe3] });
+
+      expect(snackBar.open).toHaveBeenCalledWith(
+        'Aplicada a 1 pista · falló en PE-03',
+        'OK',
+        expect.anything(),
+      );
+    });
+
+    it('does nothing when cancelled', async () => {
+      await copyFirstCourt({ applied: [], failed: [] }, false);
+
+      expect(facade.applyCourtToAll).not.toHaveBeenCalled();
+      expect(snackBar.open).not.toHaveBeenCalled();
+    });
+
+    it('shows why it could not start', async () => {
+      await copyFirstCourt(new ScheduleError('Esta pista no tiene horario'));
+
+      expect(snackBar.open).toHaveBeenCalledWith(
+        'Esta pista no tiene horario',
+        'OK',
+        expect.anything(),
+      );
+    });
+
+    it('says so when there is no other court', () => {
+      const element = render();
+      facade.courts.set([pc1]);
+      facade.weekMatrix.set([row(pc1, schedule)]);
+      fixture.detectChanges();
+
+      byTestId(element, 'copy-court').click();
+
+      expect(dialog.open).not.toHaveBeenCalled();
+      expect(snackBar.open).toHaveBeenCalledWith(
+        'No hay otras pistas activas.',
+        'OK',
+        expect.anything(),
+      );
     });
   });
 });

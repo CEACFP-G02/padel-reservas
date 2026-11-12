@@ -1,4 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatTooltip } from '@angular/material/tooltip';
+import { By } from '@angular/platform-browser';
 
 import { provideSpanishLocale } from '../../../core/locale/spanish-locale';
 import { Court, CourtType, DayOfWeek, Schedule } from '../../../shared/models';
@@ -42,6 +44,12 @@ describe('ScheduleMatrix', () => {
   const courtRows = (element: HTMLElement) => [
     ...element.querySelectorAll<HTMLElement>('[data-testid="court-row"]'),
   ];
+  /** The tooltip message bound to an element (MatTooltip keeps it in the directive). */
+  const tooltipOf = (element: Element | null | undefined) =>
+    fixture.debugElement
+      .queryAll(By.directive(MatTooltip))
+      .find((debug) => debug.nativeElement === element)
+      ?.injector.get(MatTooltip).message;
   const text = (element: Element | null | undefined) =>
     element?.textContent?.replace(/\s+/g, ' ').trim();
 
@@ -121,6 +129,33 @@ describe('ScheduleMatrix', () => {
     pencil.click();
 
     expect(edited).toEqual([row(pc1, schedule)]);
+  });
+
+  it('offers to apply each configured court to all the others, emitting its id', () => {
+    const element = render([row(pc1, schedule), row(pc2, null)]);
+    const copied: number[] = [];
+    fixture.componentInstance.copyCourt.subscribe((id) => copied.push(id));
+
+    const [configured, unconfigured] = courtRows(element).map(
+      (court) => court.querySelector('[data-testid="copy-court"]') as HTMLButtonElement,
+    );
+    expect(configured.getAttribute('aria-label')).toBe('Aplicar PC-01 a todas las demás pistas');
+    expect(configured.querySelector('mat-icon')?.textContent?.trim()).toBe('content_copy');
+    expect(unconfigured.disabled).toBe(true);
+    configured.click();
+    unconfigured.click();
+
+    expect(copied).toEqual([1]);
+  });
+
+  it('explains the copy button in its tooltip, and why it is disabled', () => {
+    const element = render([row(pc1, schedule), row(pc2, null)]);
+    const tips = courtRows(element).map((court) =>
+      court.querySelector('[data-testid="copy-court-tip"]'),
+    );
+
+    expect(tooltipOf(tips[0])).toBe('Aplicar esta pista a todas las demás');
+    expect(tooltipOf(tips[1])).toBe('Esta pista no tiene horario');
   });
 
   it('shows skeleton rows while loading the first time', () => {

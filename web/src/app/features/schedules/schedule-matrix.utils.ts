@@ -19,6 +19,17 @@ export interface BarSegment {
   width: number;
 }
 
+/** Column headers of the week. */
+export const SHORT_DAY_LABELS: Record<DayOfWeek, string> = {
+  MONDAY: 'LUN',
+  TUESDAY: 'MAR',
+  WEDNESDAY: 'MIÉ',
+  THURSDAY: 'JUE',
+  FRIDAY: 'VIE',
+  SATURDAY: 'SÁB',
+  SUNDAY: 'DOM',
+};
+
 /** Fixed scale of every cell and the bounds the day editor allows. */
 export const SCALE_START_HOUR = 7;
 export const SCALE_END_HOUR = 23;

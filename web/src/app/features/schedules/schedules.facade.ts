@@ -16,7 +16,7 @@ export interface MatrixRow {
   days: { day: DayOfWeek; ranges: DayRange[] }[];
 }
 
-/** Result of applying the template: the courts saved and those that failed. */
+/** Result of applying a template or a court to several courts: the courts saved and those that failed. */
 export interface TemplateResult {
   applied: Court[];
   failed: Court[];
@@ -24,6 +24,7 @@ export interface TemplateResult {
 
 const LOAD_ERROR = 'No se pudieron cargar los horarios.';
 export const NO_TEMPLATE = 'Crea primero una plantilla semanal';
+export const NO_SOURCE_SCHEDULE = 'Esta pista no tiene horario';
 
 /** OWNER use cases on the weekly schedules of every court (the Horarios matrix). */
 @Injectable({ providedIn: 'root' })
@@ -120,23 +121,50 @@ export class SchedulesFacade {
     if (!template) {
       throw new ScheduleError(NO_TEMPLATE);
     }
-    const courts = this._courts();
-    const results = await firstValueFrom(
+    const result = await this.putToAll(this._courts(), template);
+    this._schedules.update((schedules) => ({
+      ...schedules,
+      ...Object.fromEntries(result.applied.map((court) => [court.id, template])),
+    }));
+    return result;
+  }
+
+  /**
+   * UC: Make every other court identical to one court: its week, slot price and slot length (all part of the
+   * schedule, docs/api.md#schedule--apiv1courtsidschedule), one PUT per court in parallel. The source is never
+   * written; the matrix is reloaded afterwards.
+   */
+  async applyCourtToAll(sourceCourtId: number): Promise<TemplateResult> {
+    const source = this._schedules()[sourceCourtId];
+    if (!source) {
+      throw new ScheduleError(NO_SOURCE_SCHEDULE);
+    }
+    const { slotMinutes, price, weekdays } = source;
+    const targets = this._courts().filter((court) => court.id !== sourceCourtId);
+    const result = await this.putToAll(targets, { slotMinutes, price, weekdays });
+    await this.loadMatrix();
+    return result;
+  }
+
+  /** PUTs `schedule` to every court in parallel; a failed PUT only fails its own court. */
+  private async putToAll(courts: Court[], schedule: Schedule): Promise<TemplateResult> {
+    if (courts.length === 0) {
+      return { applied: [], failed: [] };
+    }
+    const saved = await firstValueFrom(
       forkJoin(
         courts.map((court) =>
-          this.api.putSchedule(court.id, template).pipe(
-            map((saved): Schedule | null => saved),
-            catchError(() => of(null)),
+          this.api.putSchedule(court.id, schedule).pipe(
+            map(() => true),
+            catchError(() => of(false)),
           ),
         ),
       ),
     );
-    const applied = courts.filter((_, i) => results[i] !== null);
-    this._schedules.update((schedules) => ({
-      ...schedules,
-      ...Object.fromEntries(applied.map((court) => [court.id, results[courts.indexOf(court)]])),
-    }));
-    return { applied, failed: courts.filter((_, i) => results[i] === null) };
+    return {
+      applied: courts.filter((_, i) => saved[i]),
+      failed: courts.filter((_, i) => !saved[i]),
+    };
   }
 
   /** A court's schedule, or null when it has none yet (404); other failures propagate. */
