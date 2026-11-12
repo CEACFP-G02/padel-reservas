@@ -50,7 +50,12 @@ describe('ScheduleFormDialog', () => {
     loader.getHarness(MatInputHarness.with({ selector: `[formControlName="${name}"]` }));
   const rangeInputs = (name: 'open' | 'close') =>
     loader.getAllHarnesses(MatInputHarness.with({ selector: `[formControlName="${name}"]` }));
-  const daySelects = () => loader.getAllHarnesses(MatSelectHarness);
+  const daySelects = () =>
+    loader.getAllHarnesses(MatSelectHarness.with({ selector: '[formControlName="day"]' }));
+  const referenceDay = () =>
+    loader.getHarness(MatSelectHarness.with({ selector: '[data-testid="apply-source"]' }));
+  const applyToAll = () =>
+    loader.getHarness(MatButtonHarness.with({ selector: '[data-testid="apply-all"]' }));
   const button = async (text: string | RegExp) =>
     (await loader.getHarness(MatButtonHarness.with({ text }))).click();
   const save = () => button('Guardar');
@@ -216,6 +221,70 @@ describe('ScheduleFormDialog', () => {
         'El precio debe ser mayor o igual que 0, con 2 decimales como máximo.',
       ]);
       expect(formError()).toBe('Revisa los datos del horario.');
+    });
+
+    describe('Aplicar a todos los días', () => {
+      it('offers the control, with the day of the first range as the reference day', async () => {
+        expect(await (await applyToAll()).getText()).toContain('Aplicar a todos los días');
+        expect(await (await referenceDay()).getValueText()).toBe('Lunes');
+      });
+
+      it("copies the reference day's ranges to every weekday and saves them", async () => {
+        facade.updateSchedule.mockResolvedValue(schedule);
+        await addRange('Lunes', '17:00', '22:00');
+
+        await (await applyToAll()).click();
+
+        const days = await Promise.all((await daySelects()).map((s) => s.getValueText()));
+        expect(days).toEqual(
+          ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'].flatMap(
+            (day) => [day, day],
+          ),
+        );
+        await save();
+        const { weekdays, slotMinutes } = facade.updateSchedule.mock.calls[0][1] as Schedule;
+        expect(slotMinutes).toBe(60);
+        expect(weekdays).toHaveLength(14);
+        expect(weekdays.filter((range) => range.day === 'SATURDAY')).toEqual([
+          { day: 'SATURDAY', open: '08:00', close: '14:00' },
+          { day: 'SATURDAY', open: '17:00', close: '22:00' },
+        ]);
+      });
+
+      it('copies the chosen reference day', async () => {
+        await (await referenceDay()).clickOptions({ text: 'Domingo' });
+
+        await (await applyToAll()).click();
+
+        const opens = await Promise.all((await rangeInputs('open')).map((i) => i.getValue()));
+        expect(opens).toEqual(Array(7).fill('09:00'));
+        expect(element.querySelector('[data-testid="apply-done"]')?.textContent?.trim()).toBe(
+          'Tramos del domingo aplicados a todos los días. Puedes ajustar cada día por separado.',
+        );
+      });
+
+      it('keeps per-day editing after applying', async () => {
+        facade.updateSchedule.mockResolvedValue(schedule);
+        await (await applyToAll()).click();
+
+        const removeButtons = await loader.getAllHarnesses(
+          MatButtonHarness.with({ selector: '[aria-label="Quitar tramo"]' }),
+        );
+        await removeButtons[6].click();
+        await (await rangeInputs('close'))[5].setValue('20:00');
+        await save();
+
+        const { weekdays } = facade.updateSchedule.mock.calls[0][1] as Schedule;
+        expect(weekdays.map((range) => range.day)).not.toContain('SUNDAY');
+        expect(weekdays.find((range) => range.day === 'SATURDAY')?.close).toBe('20:00');
+        expect(weekdays.find((range) => range.day === 'FRIDAY')?.close).toBe('14:00');
+      });
+
+      it('is disabled when the reference day has no ranges', async () => {
+        await (await referenceDay()).clickOptions({ text: 'Miércoles' });
+
+        expect(await (await applyToAll()).isDisabled()).toBe(true);
+      });
     });
 
     it('closes without saving on Cancelar', async () => {

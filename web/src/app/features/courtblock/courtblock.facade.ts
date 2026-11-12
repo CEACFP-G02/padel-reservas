@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { Observable, firstValueFrom, forkJoin, map, of } from 'rxjs';
 
 import { ApiError, BlockRange, CourtBlock, CourtBlockRequest } from '../../shared/models';
 import { CourtBlockApi } from './courtblock.api';
@@ -73,30 +73,45 @@ export class CourtBlockFacade {
   private readonly _blocks = signal<CourtBlock[]>([]);
   private readonly _loading = signal(false);
   private readonly _error = signal<string | null>(null);
-  private last: { courtId: number; range: BlockRange } | null = null;
+  private reload: (() => Promise<void>) | null = null;
 
   readonly blocks = this._blocks.asReadonly();
   readonly loading = this._loading.asReadonly();
   readonly error = this._error.asReadonly();
 
   /** UC: List blocks of a court (optional inclusive date range), by date and start. */
-  async listBlocks(courtId: number, range: BlockRange = {}): Promise<void> {
-    this.last = { courtId, range };
+  listBlocks(courtId: number, range: BlockRange = {}): Promise<void> {
+    this.reload = () => this.listBlocks(courtId, range);
+    return this.load(this.api.list(courtId, range));
+  }
+
+  /** UC: List blocks of several courts (e.g. every active one), merged by date and start. */
+  listBlocksOfCourts(courtIds: number[], range: BlockRange = {}): Promise<void> {
+    this.reload = () => this.listBlocksOfCourts(courtIds, range);
+    const lists = courtIds.map((courtId) => this.api.list(courtId, range));
+    return this.load(
+      lists.length
+        ? forkJoin(lists).pipe(map((blocks) => blocks.flat().sort(byDateAndStart)))
+        : of([]),
+    );
+  }
+
+  /** Reloads the last listed court(s) and range. */
+  refresh(): Promise<void> {
+    return this.reload ? this.reload() : Promise.resolve();
+  }
+
+  private async load(blocks: Observable<CourtBlock[]>): Promise<void> {
     this._loading.set(true);
     this._error.set(null);
     try {
-      this._blocks.set(await firstValueFrom(this.api.list(courtId, range)));
+      this._blocks.set(await firstValueFrom(blocks));
     } catch {
       this._blocks.set([]);
       this._error.set('No se pudieron cargar los bloqueos.');
     } finally {
       this._loading.set(false);
     }
-  }
-
-  /** Reloads the last listed court and range. */
-  refresh(): Promise<void> {
-    return this.last ? this.listBlocks(this.last.courtId, this.last.range) : Promise.resolve();
   }
 
   /** UC: Create block. Rejects with a {@link CourtBlockError} (409 = it covers a confirmed booking). */

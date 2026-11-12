@@ -19,6 +19,10 @@ export const routes: Routes = [
       { path: 'courts', loadChildren: () => import('./features/court/court.routes') },
       { path: 'courts/:courtId/schedule', loadChildren: () => import('./features/schedule/schedule.routes') },
       { path: 'courts/:courtId/blocks', loadChildren: () => import('./features/courtblock/courtblock.routes') },
+      {
+        path: 'blocks',
+        loadComponent: () => import('./features/courtblock/pages/blocks.page').then((m) => m.BlocksPage),
+      },
       { path: 'clients', loadChildren: () => import('./features/user/user.routes') },
       {
         path: 'credit-packs',

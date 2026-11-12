@@ -8,8 +8,8 @@ export interface NavItem {
 const COURT_URL = /^\/courts\/([^/]+)(?:\/(schedule|blocks))?$/;
 
 /**
- * Side-navigation entries for the current url. Schedules and blocks belong to a court, so their
- * entries open the court in context (or the court list, to pick one).
+ * Side-navigation entries for the current url. Schedules belong to a court, so Horarios opens the court in
+ * context (or the court list, to pick one); Bloqueos opens the blocks of every court.
  */
 export function navItems(url: string): NavItem[] {
   const path = url.split(/[?#]/)[0];
@@ -47,8 +47,8 @@ export function navItems(url: string): NavItem[] {
     {
       label: 'Bloqueos',
       icon: 'event_busy',
-      link: courtId ? `/courts/${courtId}/blocks` : '/courts',
-      active: courtSection === 'blocks',
+      link: '/blocks',
+      active: within('/blocks') || courtSection === 'blocks',
     },
     { label: 'Reservas', icon: 'event', link: '/bookings', active: within('/bookings') },
     {

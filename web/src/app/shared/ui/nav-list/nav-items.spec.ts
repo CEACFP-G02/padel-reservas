@@ -28,6 +28,7 @@ describe('navItems', () => {
     expect(active('/bookings/3#x')).toEqual(['Reservas']);
     expect(active('/availability')).toEqual(['Ocupación']);
     expect(active('/credit-packs')).toEqual(['Packs de crédito']);
+    expect(active('/blocks')).toEqual(['Bloqueos']);
   });
 
   it('highlights Pistas on the court list and a court detail only', () => {
@@ -41,15 +42,19 @@ describe('navItems', () => {
     expect(linkOf('/dashboard', 'Packs de crédito')).toBe('/credit-packs');
   });
 
-  it('sends Horarios and Bloqueos to the court list to pick a court when none is in context', () => {
+  it('sends Horarios to the court list to pick a court when none is in context', () => {
     expect(linkOf('/dashboard', 'Horarios')).toBe('/courts');
-    expect(linkOf('/dashboard', 'Bloqueos')).toBe('/courts');
   });
 
-  it('links Horarios and Bloqueos to the court in context', () => {
+  it('links Horarios to the court in context', () => {
     for (const url of ['/courts/4', '/courts/4/schedule', '/courts/4/blocks']) {
       expect(linkOf(url, 'Horarios')).toBe('/courts/4/schedule');
-      expect(linkOf(url, 'Bloqueos')).toBe('/courts/4/blocks');
+    }
+  });
+
+  it('always links Bloqueos to the blocks page of every court', () => {
+    for (const url of ['/dashboard', '/courts', '/courts/4', '/courts/4/blocks']) {
+      expect(linkOf(url, 'Bloqueos')).toBe('/blocks');
     }
   });
 
