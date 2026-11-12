@@ -21,9 +21,7 @@ import { CourtFacade } from '../court.facade';
           </mat-card-subtitle>
         </mat-card-header>
         <mat-card-actions>
-          <a matButton="tonal" [routerLink]="['/courts', court.id, 'schedule']"
-            ><mat-icon>schedule</mat-icon> Horario</a
-          >
+          <a matButton="tonal" routerLink="/schedules"><mat-icon>schedule</mat-icon> Horario</a>
           <a matButton="tonal" [routerLink]="['/courts', court.id, 'blocks']"
             ><mat-icon>event_busy</mat-icon> Bloqueos</a
           >

@@ -218,11 +218,11 @@ describe('CourtListPage', () => {
     expect(rowButton(element, 1, 'blocks')?.getAttribute('href')).toBe('/courts/2/blocks');
   });
 
-  it('links each court to its schedule screen', () => {
+  it('links each court to the Horarios matrix', () => {
     const element = render();
 
-    expect(rowButton(element, 0, 'schedule')?.getAttribute('href')).toBe('/courts/1/schedule');
-    expect(rowButton(element, 1, 'schedule')?.getAttribute('href')).toBe('/courts/2/schedule');
+    expect(rowButton(element, 0, 'schedule')?.getAttribute('href')).toBe('/schedules');
+    expect(rowButton(element, 1, 'schedule')?.getAttribute('href')).toBe('/schedules');
   });
 
   it('loads another page from the paginator', () => {

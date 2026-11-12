@@ -17,7 +17,12 @@ export const routes: Routes = [
       { path: 'availability', loadChildren: () => import('./features/availability/availability.routes') },
       { path: 'bookings', loadChildren: () => import('./features/booking/booking.routes') },
       { path: 'courts', loadChildren: () => import('./features/court/court.routes') },
-      { path: 'courts/:courtId/schedule', loadChildren: () => import('./features/schedule/schedule.routes') },
+      {
+        path: 'schedules',
+        loadComponent: () =>
+          import('./features/schedules/pages/schedule-matrix.page').then((m) => m.ScheduleMatrixPage),
+      },
+      { path: 'courts/:courtId/schedule', redirectTo: '/schedules' },
       { path: 'courts/:courtId/blocks', loadChildren: () => import('./features/courtblock/courtblock.routes') },
       {
         path: 'blocks',

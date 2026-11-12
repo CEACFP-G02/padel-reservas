@@ -33,16 +33,14 @@ import {
   applyDayToWeek,
   rangeErrors,
 } from '../schedule-rules';
-import {
-  SCHEDULE_FIELD_MESSAGES,
-  ScheduleError,
-  ScheduleFacade,
-  ScheduleField,
-} from '../schedule.facade';
+import { SchedulesFacade } from '../../schedules/schedules.facade';
+import { SCHEDULE_FIELD_MESSAGES, ScheduleError, ScheduleField } from '../schedule.facade';
 
 export interface ScheduleFormDialogData {
-  courtId: number;
-  /** Current schedule, or null when the court has none yet. */
+  /** The court whose week is saved; null edits the weekly template, which is returned without saving. */
+  courtId: number | null;
+  courtName?: string;
+  /** Current schedule (or template), or null when there is none yet. */
   schedule: Schedule | null;
 }
 
@@ -63,9 +61,10 @@ const atMostTwoDecimals: ValidatorFn = (control: AbstractControl<number | null>)
 };
 
 /**
- * Edits a court's whole weekly schedule (slot length, slot price and opening ranges) and saves it with a PUT
- * through the facade. Applies the backend rules before sending; a rejected save keeps the dialog open with the
- * API message. Closes with the saved schedule, or empty on cancel.
+ * Week editor: a court's whole weekly schedule (slot length, slot price and opening ranges), saved with a PUT
+ * through the facade, or the weekly template (no court), returned as is. Applies the backend rules before
+ * sending; a rejected save keeps the dialog open with the API message. Closes with the schedule, or empty on
+ * cancel.
  */
 @Component({
   selector: 'app-schedule-form-dialog',
@@ -79,7 +78,7 @@ const atMostTwoDecimals: ValidatorFn = (control: AbstractControl<number | null>)
     MatIconModule,
   ],
   template: `
-    <h2 mat-dialog-title>{{ data.schedule ? 'Editar horario' : 'Crear horario' }}</h2>
+    <h2 mat-dialog-title>{{ title }}</h2>
     <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
       <mat-dialog-content>
         <div class="row">
@@ -223,13 +222,17 @@ const atMostTwoDecimals: ValidatorFn = (control: AbstractControl<number | null>)
   `,
 })
 export class ScheduleFormDialog {
-  private readonly facade = inject(ScheduleFacade);
+  private readonly facade = inject(SchedulesFacade);
   private readonly pendingTasks = inject(PendingTasks);
   protected readonly dialogRef = inject(MatDialogRef<ScheduleFormDialog, Schedule>);
   protected readonly data = inject<ScheduleFormDialogData>(MAT_DIALOG_DATA);
   protected readonly days = DAYS;
   protected readonly dayLabels = DAY_LABELS;
   protected readonly fieldMessages = SCHEDULE_FIELD_MESSAGES;
+  protected readonly title =
+    this.data.courtId === null
+      ? 'Plantilla semanal'
+      : `${this.data.schedule ? 'Editar horario' : 'Crear horario'}${this.data.courtName ? ` · ${this.data.courtName}` : ''}`;
 
   protected readonly saving = signal(false);
   protected readonly submitted = signal(false);
@@ -304,11 +307,16 @@ export class ScheduleFormDialog {
       return;
     }
 
+    if (this.data.courtId === null) {
+      this.dialogRef.close(this.request());
+      return;
+    }
+
     this.saving.set(true);
     this.failure.set(null);
     const done = this.pendingTasks.add();
     try {
-      this.dialogRef.close(await this.facade.updateSchedule(this.data.courtId, this.request()));
+      this.dialogRef.close(await this.facade.saveWeek(this.data.courtId, this.request()));
     } catch (error) {
       this.show(
         error instanceof ScheduleError

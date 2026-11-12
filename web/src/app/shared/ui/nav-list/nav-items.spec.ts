@@ -29,12 +29,12 @@ describe('navItems', () => {
     expect(active('/availability')).toEqual(['Ocupación']);
     expect(active('/credit-packs')).toEqual(['Packs de crédito']);
     expect(active('/blocks')).toEqual(['Bloqueos']);
+    expect(active('/schedules')).toEqual(['Horarios']);
   });
 
   it('highlights Pistas on the court list and a court detail only', () => {
     expect(active('/courts')).toEqual(['Pistas']);
     expect(active('/courts/4')).toEqual(['Pistas']);
-    expect(active('/courts/4/schedule')).toEqual(['Horarios']);
     expect(active('/courts/4/blocks')).toEqual(['Bloqueos']);
   });
 
@@ -42,13 +42,9 @@ describe('navItems', () => {
     expect(linkOf('/dashboard', 'Packs de crédito')).toBe('/credit-packs');
   });
 
-  it('sends Horarios to the court list to pick a court when none is in context', () => {
-    expect(linkOf('/dashboard', 'Horarios')).toBe('/courts');
-  });
-
-  it('links Horarios to the court in context', () => {
-    for (const url of ['/courts/4', '/courts/4/schedule', '/courts/4/blocks']) {
-      expect(linkOf(url, 'Horarios')).toBe('/courts/4/schedule');
+  it('always links Horarios to the weekly matrix of every court', () => {
+    for (const url of ['/dashboard', '/courts', '/courts/4', '/courts/4/blocks']) {
+      expect(linkOf(url, 'Horarios')).toBe('/schedules');
     }
   });
 

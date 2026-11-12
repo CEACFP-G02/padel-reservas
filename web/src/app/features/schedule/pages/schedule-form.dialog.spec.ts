@@ -8,7 +8,8 @@ import { MatInputHarness } from '@angular/material/input/testing';
 import { MatSelectHarness } from '@angular/material/select/testing';
 
 import { Schedule } from '../../../shared/models';
-import { ScheduleError, ScheduleFacade } from '../schedule.facade';
+import { SchedulesFacade } from '../../schedules/schedules.facade';
+import { ScheduleError } from '../schedule.facade';
 import { ScheduleFormDialog, ScheduleFormDialogData } from './schedule-form.dialog';
 
 describe('ScheduleFormDialog', () => {
@@ -21,22 +22,22 @@ describe('ScheduleFormDialog', () => {
     ],
   };
 
-  let facade: { updateSchedule: ReturnType<typeof vi.fn> };
+  let facade: { saveWeek: ReturnType<typeof vi.fn> };
   let dialogRef: { close: ReturnType<typeof vi.fn> };
   let loader: HarnessLoader;
   let element: HTMLElement;
 
-  function open(current: Schedule | null) {
-    facade = { updateSchedule: vi.fn() };
+  function open(current: Schedule | null, courtId: number | null = 3, courtName?: string) {
+    facade = { saveWeek: vi.fn() };
     dialogRef = { close: vi.fn() };
     TestBed.configureTestingModule({
       imports: [ScheduleFormDialog],
       providers: [
-        { provide: ScheduleFacade, useValue: facade },
+        { provide: SchedulesFacade, useValue: facade },
         { provide: MatDialogRef, useValue: dialogRef },
         {
           provide: MAT_DIALOG_DATA,
-          useValue: { courtId: 3, schedule: current } satisfies ScheduleFormDialogData,
+          useValue: { courtId, courtName, schedule: current } satisfies ScheduleFormDialogData,
         },
       ],
     });
@@ -91,14 +92,14 @@ describe('ScheduleFormDialog', () => {
 
     it('saves the whole schedule (ranges sorted by day and time) and closes with it', async () => {
       const saved: Schedule = { ...schedule, price: 18.5 };
-      facade.updateSchedule.mockResolvedValue(saved);
+      facade.saveWeek.mockResolvedValue(saved);
       await (await input('price')).setValue('18.5');
       await addRange('Lunes', '17:00', '22:00');
       await addRange('Martes', '09:00', '13:00');
 
       await save();
 
-      expect(facade.updateSchedule).toHaveBeenCalledWith(3, {
+      expect(facade.saveWeek).toHaveBeenCalledWith(3, {
         slotMinutes: 60,
         price: 18.5,
         weekdays: [
@@ -112,12 +113,12 @@ describe('ScheduleFormDialog', () => {
     });
 
     it('allows a range that starts exactly when another one of the same day ends', async () => {
-      facade.updateSchedule.mockResolvedValue(schedule);
+      facade.saveWeek.mockResolvedValue(schedule);
       await addRange('Lunes', '14:00', '20:00');
 
       await save();
 
-      expect(facade.updateSchedule).toHaveBeenCalled();
+      expect(facade.saveWeek).toHaveBeenCalled();
     });
 
     it('rejects overlapping ranges of the same day without calling the API', async () => {
@@ -125,7 +126,7 @@ describe('ScheduleFormDialog', () => {
 
       await save();
 
-      expect(facade.updateSchedule).not.toHaveBeenCalled();
+      expect(facade.saveWeek).not.toHaveBeenCalled();
       expect(rangeErrorTexts()).toEqual(['Se solapa con el tramo 08:00–14:00 del mismo día.']);
       expect(dialogRef.close).not.toHaveBeenCalled();
     });
@@ -136,7 +137,7 @@ describe('ScheduleFormDialog', () => {
 
       await save();
 
-      expect(facade.updateSchedule).not.toHaveBeenCalled();
+      expect(facade.saveWeek).not.toHaveBeenCalled();
       expect(rangeErrorTexts()).toEqual([
         'El cierre debe ser posterior a la apertura.',
         'El tramo debe durar al menos un turno (60 min).',
@@ -144,7 +145,7 @@ describe('ScheduleFormDialog', () => {
     });
 
     it('removes a range', async () => {
-      facade.updateSchedule.mockResolvedValue(schedule);
+      facade.saveWeek.mockResolvedValue(schedule);
       const removeButtons = await loader.getAllHarnesses(
         MatButtonHarness.with({ selector: '[aria-label="Quitar tramo"]' }),
       );
@@ -152,7 +153,7 @@ describe('ScheduleFormDialog', () => {
 
       await save();
 
-      expect(facade.updateSchedule).toHaveBeenCalledWith(3, {
+      expect(facade.saveWeek).toHaveBeenCalledWith(3, {
         slotMinutes: 60,
         price: 16,
         weekdays: [{ day: 'SUNDAY', open: '09:00', close: '14:00' }],
@@ -168,7 +169,7 @@ describe('ScheduleFormDialog', () => {
 
       await save();
 
-      expect(facade.updateSchedule).not.toHaveBeenCalled();
+      expect(facade.saveWeek).not.toHaveBeenCalled();
       expect(await fieldErrors('Precio por turno (€)')).toEqual([message]);
     });
 
@@ -177,7 +178,7 @@ describe('ScheduleFormDialog', () => {
 
       await save();
 
-      expect(facade.updateSchedule).not.toHaveBeenCalled();
+      expect(facade.saveWeek).not.toHaveBeenCalled();
       expect(await fieldErrors('Duración del turno (min)')).toEqual([
         'La duración del turno debe estar entre 30 y 240 minutos.',
       ]);
@@ -189,12 +190,12 @@ describe('ScheduleFormDialog', () => {
 
       await save();
 
-      expect(facade.updateSchedule).not.toHaveBeenCalled();
+      expect(facade.saveWeek).not.toHaveBeenCalled();
       expect(rangeErrorTexts()).toEqual(['El tramo debe durar al menos un turno (180 min).']);
     });
 
     it('shows an API rule violation (400) inline and stays open', async () => {
-      facade.updateSchedule.mockRejectedValue(
+      facade.saveWeek.mockRejectedValue(
         new ScheduleError(
           'El servidor rechazó el horario: MONDAY 08:00-14:00: shorter than one slot',
         ),
@@ -209,7 +210,7 @@ describe('ScheduleFormDialog', () => {
     });
 
     it('shows API field errors (400) on their fields', async () => {
-      facade.updateSchedule.mockRejectedValue(
+      facade.saveWeek.mockRejectedValue(
         new ScheduleError('Revisa los datos del horario.', {
           price: 'El precio debe ser mayor o igual que 0, con 2 decimales como máximo.',
         }),
@@ -230,7 +231,7 @@ describe('ScheduleFormDialog', () => {
       });
 
       it("copies the reference day's ranges to every weekday and saves them", async () => {
-        facade.updateSchedule.mockResolvedValue(schedule);
+        facade.saveWeek.mockResolvedValue(schedule);
         await addRange('Lunes', '17:00', '22:00');
 
         await (await applyToAll()).click();
@@ -242,7 +243,7 @@ describe('ScheduleFormDialog', () => {
           ),
         );
         await save();
-        const { weekdays, slotMinutes } = facade.updateSchedule.mock.calls[0][1] as Schedule;
+        const { weekdays, slotMinutes } = facade.saveWeek.mock.calls[0][1] as Schedule;
         expect(slotMinutes).toBe(60);
         expect(weekdays).toHaveLength(14);
         expect(weekdays.filter((range) => range.day === 'SATURDAY')).toEqual([
@@ -264,7 +265,7 @@ describe('ScheduleFormDialog', () => {
       });
 
       it('keeps per-day editing after applying', async () => {
-        facade.updateSchedule.mockResolvedValue(schedule);
+        facade.saveWeek.mockResolvedValue(schedule);
         await (await applyToAll()).click();
 
         const removeButtons = await loader.getAllHarnesses(
@@ -274,7 +275,7 @@ describe('ScheduleFormDialog', () => {
         await (await rangeInputs('close'))[5].setValue('20:00');
         await save();
 
-        const { weekdays } = facade.updateSchedule.mock.calls[0][1] as Schedule;
+        const { weekdays } = facade.saveWeek.mock.calls[0][1] as Schedule;
         expect(weekdays.map((range) => range.day)).not.toContain('SUNDAY');
         expect(weekdays.find((range) => range.day === 'SATURDAY')?.close).toBe('20:00');
         expect(weekdays.find((range) => range.day === 'FRIDAY')?.close).toBe('14:00');
@@ -291,7 +292,7 @@ describe('ScheduleFormDialog', () => {
       await button('Cancelar');
 
       expect(dialogRef.close).toHaveBeenCalledWith();
-      expect(facade.updateSchedule).not.toHaveBeenCalled();
+      expect(facade.saveWeek).not.toHaveBeenCalled();
     });
   });
 
@@ -306,16 +307,53 @@ describe('ScheduleFormDialog', () => {
     });
 
     it('can save a schedule closed all week', async () => {
-      facade.updateSchedule.mockResolvedValue({ slotMinutes: 60, price: 0, weekdays: [] });
+      facade.saveWeek.mockResolvedValue({ slotMinutes: 60, price: 0, weekdays: [] });
       await (await input('price')).setValue('0');
 
       await save();
 
-      expect(facade.updateSchedule).toHaveBeenCalledWith(3, {
+      expect(facade.saveWeek).toHaveBeenCalledWith(3, {
         slotMinutes: 60,
         price: 0,
         weekdays: [],
       });
+    });
+  });
+
+  describe('titled for its court', () => {
+    it('names the court being edited', () => {
+      open(schedule, 3, 'PC-03');
+
+      expect(element.querySelector('h2')?.textContent?.trim()).toBe('Editar horario · PC-03');
+    });
+  });
+
+  describe('as the weekly template, detached from any court', () => {
+    beforeEach(() => open(null, null));
+
+    it('is titled Plantilla semanal', () => {
+      expect(element.querySelector('h2')?.textContent?.trim()).toBe('Plantilla semanal');
+    });
+
+    it('closes with the week without saving it to any court', async () => {
+      await (await input('price')).setValue('14');
+      await addRange('Lunes', '08:00', '14:00');
+      await (await applyToAll()).click();
+
+      await save();
+
+      expect(facade.saveWeek).not.toHaveBeenCalled();
+      const week = dialogRef.close.mock.calls[0][0] as Schedule;
+      expect(week.slotMinutes).toBe(60);
+      expect(week.price).toBe(14);
+      expect(week.weekdays).toHaveLength(7);
+    });
+
+    it('still validates before closing', async () => {
+      await save();
+
+      expect(dialogRef.close).not.toHaveBeenCalled();
+      expect(await fieldErrors('Precio por turno (€)')).toEqual(['El precio es obligatorio.']);
     });
   });
 });

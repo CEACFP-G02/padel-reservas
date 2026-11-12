@@ -23,4 +23,14 @@ describe('app routes', () => {
     const { BlocksPage } = await import('./features/courtblock/pages/blocks.page');
     expect(component).toBe(BlocksPage);
   });
+
+  it('serves the Horarios matrix and sends the old per-court schedule url to it', async () => {
+    const schedules = shell?.children?.find((route) => route.path === 'schedules');
+    const component = await (schedules!.loadComponent as () => Promise<unknown>)();
+    const { ScheduleMatrixPage } = await import('./features/schedules/pages/schedule-matrix.page');
+    expect(component).toBe(ScheduleMatrixPage);
+
+    const old = shell?.children?.find((route) => route.path === 'courts/:courtId/schedule');
+    expect(old?.redirectTo).toBe('/schedules');
+  });
 });
