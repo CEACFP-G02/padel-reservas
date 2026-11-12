@@ -14,6 +14,8 @@ spring:
     locations: classpath:db/migration
 
 app:
+  # Demo only: fill 24 months of booking history on startup (see backend/README.md). Never in production.
+  seed-demo: ${APP_SEED_DEMO:false}
   booking:
     cancel-min-notice-hours: 24
   availability:

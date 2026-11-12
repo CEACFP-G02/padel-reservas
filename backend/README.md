@@ -42,6 +42,19 @@ migration — add a new `V<n>__<description>.sql` instead.
 | `DB_USER` / `DB_PASSWORD` | `padel` / `padel` | DB credentials |
 | `JWT_SECRET` | dev-only key | Base64 HMAC key (≥ 256 bits) — always override outside local dev |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:4200,http://localhost:5173,http://localhost:3000` | Allowed browser origins |
+| `APP_SEED_DEMO` | `false` | Demo history seeder (below) — never enable in production |
+
+### Demo history (demos only)
+
+To have 24 months of realistic occupancy for the statistics, start the API once with the seeder enabled:
+`APP_SEED_DEMO=true ./mvnw spring-boot:run` (or `-Dspring-boot.run.arguments=--app.seed-demo=true`). On startup it
+creates the client `demo@padel.test` if missing (random password, not meant to log in) and books, for every day
+from 24 months ago to yesterday, free slots of every active court with a schedule as CONFIRMED one-slot bookings
+at the schedule price — busier in spring and autumn, quieter in July–August and December, peaking 18:00–22:00 and
+at weekends. Blocks and existing bookings are respected, so it never creates conflicts, and it is idempotent: if the
+demo client already has bookings it does nothing. It logs how many bookings it created. It is off by default and
+**must never be enabled in production** (it writes fake bookings into the real database); turn it off again after
+the first run.
 
 ## Structure
 
@@ -58,6 +71,8 @@ src/main/java/com/g02/padel/
 ├── availability/  computed free slots (schedule − bookings − blocks)
 ├── booking/       bookings + booking slots
 ├── courtblock/    maintenance blocks
+├── stats/         owner occupancy statistics
+├── demo/          demo history seeder (off by default)
 ├── dashboard/     OWNER summary
 └── shared/        config/, security/, exception/, enums/, web/ (cross-cutting)
 ```

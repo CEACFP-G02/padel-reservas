@@ -414,6 +414,83 @@ Summary — `GET /dashboard/summary` → `200`. No query parameters; a CLIENT ge
 
 ---
 
+## Stats — `/api/v1/stats`
+
+Aggregated occupancy for the OWNER panel. OWNER only (a CLIENT gets `403`).
+
+| Method | Path | Role | Purpose |
+|---|---|---|---|
+| GET | `/stats/occupancy?from=&to=&groupBy=day\|month[&courtId=]` | OWNER | Occupancy per day or month over a date range |
+| GET | `/stats/occupancy/day?date=` | OWNER | Occupancy of one day, slot by slot, court by court |
+
+**Occupancy** = booked slots / available slots, where **available slots** = schedule slots − slots covered by a
+court block (the same slot rules as *Availability*: each weekday's opening ranges split into `slotMinutes` slots,
+a trailing remainder is not a slot, a slot is blocked if a block overlaps it by any amount). **Booked slots**
+are the booking slots of non-`CANCELLED` bookings; cancelled bookings never count. Unlike availability, stats do
+not depend on the clock: a past slot still counts as available.
+
+> **Limitation — schedules are not versioned.** Availability of past (and future) dates is always computed with
+> each court's **current** schedule. After a schedule change, historical availability is recalculated with the
+> new opening hours, so `bookedSlots` can exceed `availableSlots` for an old period; `occupancy` is then capped at
+> `1.0`. A court without a schedule has `0` available slots.
+
+`GET /stats/occupancy?from=2026-11-01&to=2026-11-03&groupBy=day`
+```json
+{
+  "groupBy": "day",
+  "from": "2026-11-01",
+  "to": "2026-11-03",
+  "items": [
+    { "period": "2026-11-01", "availableSlots": 60, "bookedSlots": 23, "occupancy": 0.383 },
+    { "period": "2026-11-02", "availableSlots": 56, "bookedSlots": 0, "occupancy": 0.0 },
+    { "period": "2026-11-03", "availableSlots": 0, "bookedSlots": 0, "occupancy": 0.0 }
+  ]
+}
+```
+
+- `from`, `to` (required, `YYYY-MM-DD`): inclusive range. `from > to` → `400`; a range longer than 24 months
+  (`to` after `from + 24 months − 1 day`) → `400`.
+- `groupBy` (required): `day` or `month`; anything else → `400`. `period` is `YYYY-MM-DD` for `day` and `YYYY-MM`
+  for `month`. With `month`, the first and last months only count the days inside `from`–`to`.
+- `courtId` (optional): that court only (active or inactive); unknown → `404`. Without it, every **active** court is
+  aggregated (bookings of inactive courts are not counted).
+- **Every period of the range appears, in order, zeros included.** `occupancy` = `bookedSlots / availableSlots`
+  rounded to 3 decimals (half up), `0.0` when `availableSlots` is `0`, at most `1.0`.
+- Missing or malformed parameters → `400`.
+
+`GET /stats/occupancy/day?date=2026-11-02`
+```json
+{
+  "date": "2026-11-02",
+  "totalAvailable": 60,
+  "totalBooked": 23,
+  "slots": [
+    {
+      "start": "08:00", "end": "09:00", "openCourts": 2, "bookedCourts": 1,
+      "courts": [
+        { "courtId": 1, "name": "PC-01", "status": "BOOKED" },
+        { "courtId": 2, "name": "PC-02", "status": "FREE" },
+        { "courtId": 3, "name": "PE-03", "status": "BLOCKED" },
+        { "courtId": 4, "name": "PE-04", "status": "CLOSED" }
+      ]
+    }
+  ]
+}
+```
+
+- Every **active** court is listed in every slot (by court id); a court without a schedule is `CLOSED` everywhere.
+- `slots` are the **union of all courts' slot boundaries** that day: every start and end of every court's schedule
+  slots, in order; each pair of consecutive boundaries is a row, and rows where no court has a slot are left out.
+  Courts with different opening ranges or slot lengths are therefore comparable row by row.
+- A court's `status` in a row is that of the schedule slot containing it: `CLOSED` (no slot there), `BLOCKED` (a
+  block overlaps the slot), `BOOKED` (a non-cancelled booking overlaps it) or `FREE`.
+- `openCourts` = courts `FREE` or `BOOKED` in that row (available); `bookedCourts` = courts `BOOKED`.
+- `totalAvailable` / `totalBooked` count each court's **own** slots once (not rows), with the rules of
+  `/stats/occupancy`, so a 90-minute slot split into two rows still counts as one.
+- `date` is required (missing or malformed → `400`); any date, past or future.
+
+---
+
 ## Credit packs — `/api/v1/credit-packs`
 
 Prepaid packs of reservations the owner offers. There are exactly four packs, one per size

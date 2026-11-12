@@ -11,4 +11,6 @@ public interface CourtBlockRepository extends JpaRepository<CourtBlock, Long>, J
     List<CourtBlock> findByCourtIdAndDate(Long courtId, LocalDate date);
 
     List<CourtBlock> findByCourtIdOrderByDateAscStartTimeAsc(Long courtId);
+
+    List<CourtBlock> findByCourtIdAndDateBetween(Long courtId, LocalDate from, LocalDate to);
 }
