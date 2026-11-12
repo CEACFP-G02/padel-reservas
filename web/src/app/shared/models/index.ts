@@ -1,5 +1,4 @@
 export * from './auth.model';
-export * from './availability.model';
 export * from './booking.model';
 export * from './common';
 export * from './court-block.model';
@@ -9,3 +8,4 @@ export * from './dashboard.model';
 export * from './enums';
 export * from './schedule.model';
 export * from './user.model';
+export * from './stats.model';

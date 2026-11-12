@@ -78,6 +78,6 @@ export class BookingFormDialog {
   protected submit(): void {
     // TODO: build CreateBookingRequest { courtId, date: toIsoDate, slots: [{ start, end }] (HH:mm), clientId } /
     //  RescheduleBookingRequest and close with it; pick the court from a slot's free courtIds
-    //  (AvailabilityApi.search) instead of a raw id — see docs/api.md#bookings--apiv1bookings
+    //  (GET /availability) instead of a raw id — see docs/api.md#bookings--apiv1bookings
   }
 }

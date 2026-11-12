@@ -3,6 +3,6 @@ import { Routes } from '@angular/router';
 export default [
   {
     path: '',
-    loadComponent: () => import('./pages/availability.page').then((m) => m.AvailabilityPage),
+    loadComponent: () => import('./pages/occupancy.page').then((m) => m.OccupancyPage),
   },
 ] satisfies Routes;

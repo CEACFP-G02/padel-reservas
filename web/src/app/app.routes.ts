@@ -14,7 +14,7 @@ export const routes: Routes = [
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
       { path: 'dashboard', loadChildren: () => import('./features/dashboard/dashboard.routes') },
-      { path: 'availability', loadChildren: () => import('./features/availability/availability.routes') },
+      { path: 'availability', loadChildren: () => import('./features/occupancy/occupancy.routes') },
       { path: 'bookings', loadChildren: () => import('./features/booking/booking.routes') },
       { path: 'courts', loadChildren: () => import('./features/court/court.routes') },
       {

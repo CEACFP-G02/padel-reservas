@@ -33,4 +33,14 @@ describe('app routes', () => {
     const old = shell?.children?.find((route) => route.path === 'courts/:courtId/schedule');
     expect(old?.redirectTo).toBe('/schedules');
   });
+
+  it('keeps the Ocupación route, now serving the occupancy of every court', async () => {
+    const availability = shell?.children?.find((route) => route.path === 'availability');
+    const children = (await (availability!.loadChildren as () => Promise<unknown>)()) as {
+      default: { loadComponent: () => Promise<unknown> }[];
+    };
+    const { OccupancyPage } = await import('./features/occupancy/pages/occupancy.page');
+
+    expect(await children.default[0].loadComponent()).toBe(OccupancyPage);
+  });
 });
