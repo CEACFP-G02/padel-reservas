@@ -296,3 +296,95 @@ ion-list.cards {
   justify-content: center;
   padding: var(--app-space-4) 0;
 }
+
+// Payment progress ("Contactando con tu banco…"): a centred sheet over a blurred backdrop.
+ion-modal.payment-progress-modal {
+  --width: min(420px, calc(100% - 32px));
+  --height: auto;
+  --border-radius: 20px;
+  --box-shadow: var(--app-shadow-lg);
+  --backdrop-opacity: 0.45;
+}
+ion-modal.payment-progress-modal::part(backdrop) {
+  backdrop-filter: blur(6px);
+}
+ion-modal.payment-progress-modal .ion-page {
+  position: relative;
+  contain: content;
+}
+
+// Payment progress animations (keyframes of PaymentProgressModalComponent; global to keep its styles small).
+@keyframes payment-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes payment-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes payment-pulse {
+  from {
+    opacity: 0.9;
+    transform: scale(0.55);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+@keyframes payment-slide {
+  0%,
+  100% {
+    transform: translateX(-6px) rotate(-4deg);
+  }
+  50% {
+    transform: translateX(6px) rotate(4deg);
+  }
+}
+@keyframes payment-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+
+// Result marks of PaymentProgressModalComponent draw themselves (stroke-dashoffset).
+app-payment-progress-modal .mark {
+  width: 84px;
+  height: 84px;
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+app-payment-progress-modal .mark.success {
+  stroke: var(--ion-color-success);
+}
+app-payment-progress-modal .mark.danger {
+  stroke: var(--ion-color-danger);
+}
+app-payment-progress-modal .mark.warning {
+  stroke: var(--ion-color-secondary);
+}
+app-payment-progress-modal .mark-circle {
+  stroke-dasharray: 151;
+  stroke-dashoffset: 151;
+  animation: payment-draw 400ms ease-out forwards;
+}
+app-payment-progress-modal .mark-path {
+  stroke-width: 4;
+  stroke-dasharray: 48;
+  stroke-dashoffset: 48;
+  animation: payment-draw 300ms 250ms ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  app-payment-progress-modal .mark-circle,
+  app-payment-progress-modal .mark-path {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}

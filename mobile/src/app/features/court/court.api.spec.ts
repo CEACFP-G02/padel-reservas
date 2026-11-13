@@ -39,4 +39,8 @@ describe('CourtApi', () => {
     api.get(3).subscribe();
     expect(http.expectOne(`${base}/3`).request.method).toBe('GET');
   });
+  it('schedule GETs /courts/{id}/schedule', () => {
+    api.schedule(3).subscribe();
+    expect(http.expectOne(`${base}/3/schedule`).request.method).toBe('GET');
+  });
 });

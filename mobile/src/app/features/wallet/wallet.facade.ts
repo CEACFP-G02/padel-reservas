@@ -3,6 +3,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
 import { CreditPackOffer, CreditTransaction } from '../../shared/models';
+import { PaymentFailureKind } from '../../shared/payment/payment-error';
 import { WalletApi } from './wallet.api';
 
 /** How many recent movements the wallet shows. */
@@ -24,6 +25,7 @@ export class WalletFacade {
   private readonly _loading = signal(false);
   private readonly _error = signal<string | null>(null);
   private readonly _purchaseError = signal<string | null>(null);
+  private readonly _purchaseFailure = signal<PaymentFailureKind | null>(null);
 
   /** Credits left; `null` until loaded. */
   readonly balance = this._balance.asReadonly();
@@ -32,6 +34,8 @@ export class WalletFacade {
   readonly loading = this._loading.asReadonly();
   readonly error = this._error.asReadonly();
   readonly purchaseError = this._purchaseError.asReadonly();
+  /** Kind of the last failed purchase: a declined card (402), a pack or card gone (404), or anything else. */
+  readonly purchaseFailure = this._purchaseFailure.asReadonly();
 
   /** UC: See my wallet — balance, recent transactions and the packs on sale. */
   async loadWallet(): Promise<void> {
@@ -68,6 +72,7 @@ export class WalletFacade {
   async buyPack(packId: number, paymentMethodId: number): Promise<boolean> {
     this._loading.set(true);
     this._purchaseError.set(null);
+    this._purchaseFailure.set(null);
     try {
       const { balance, transaction } = await firstValueFrom(this.api.purchase({ packId, paymentMethodId }));
       this._balance.set(balance);
@@ -76,6 +81,7 @@ export class WalletFacade {
     } catch (err) {
       const status = err instanceof HttpErrorResponse ? err.status : 0;
       this._purchaseError.set(PURCHASE_ERRORS[status] ?? 'No se pudo completar la compra.');
+      this._purchaseFailure.set(status === 402 ? 'declined' : status === 404 ? 'rejected' : 'failed');
       return false;
     } finally {
       this._loading.set(false);

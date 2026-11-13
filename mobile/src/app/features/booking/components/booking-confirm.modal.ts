@@ -28,7 +28,9 @@ import {
   timeOutline,
 } from 'ionicons/icons';
 
-import { IsoDate, SlotResponse } from '../../../shared/models';
+import { Booking, CreateBookingRequest, IsoDate, SlotResponse } from '../../../shared/models';
+import { PaymentError } from '../../../shared/payment/payment-error';
+import { PaymentProgressService } from '../../../shared/payment/payment-progress.service';
 import { formatDay, formatPrice } from '../../../shared/util/format';
 import { PaymentMethodFacade } from '../../payment-method/payment-method.facade';
 import { WalletFacade } from '../../wallet/wallet.facade';
@@ -109,9 +111,9 @@ addIcons({ alertCircleOutline, calendarOutline, cardOutline, pricetagOutline, te
 
       @if (needsCard()) {
         @if (payments.methods().length) {
-          <ion-list inset="true" class="card-options">
+          <ion-list inset="true" class="card-options" data-testid="card-options" [class.attention]="pickAnotherCard()">
             <ion-list-header>Tarjeta</ion-list-header>
-            <ion-radio-group [value]="selectedCard()" (ionChange)="cardId.set($event.detail.value)">
+            <ion-radio-group [value]="selectedCard()" (ionChange)="pickCard($event.detail.value)">
               @for (method of payments.methods(); track method.id) {
                 <ion-item>
                   <ion-radio data-testid="card-option" [value]="method.id">
@@ -206,6 +208,12 @@ addIcons({ alertCircleOutline, calendarOutline, cardOutline, pricetagOutline, te
     .summary-rows ion-note.price {
       color: var(--ion-color-primary);
     }
+    .card-options {
+      transition: box-shadow 200ms ease;
+    }
+    .card-options.attention {
+      box-shadow: 0 0 0 2px var(--ion-color-secondary);
+    }
     .court-options ion-list-header,
     .card-options ion-list-header {
       padding-inline-start: var(--app-space-2);
@@ -251,6 +259,7 @@ export class BookingConfirmModalComponent implements OnInit {
   protected readonly payments = inject(PaymentMethodFacade);
   private readonly modal = inject(ModalController);
   private readonly pendingTasks = inject(PendingTasks);
+  private readonly payment = inject(PaymentProgressService);
 
   readonly date = input.required<IsoDate>();
   readonly slot = input.required<SlotResponse>();
@@ -272,6 +281,8 @@ export class BookingConfirmModalComponent implements OnInit {
   protected readonly needsCard = computed(() => this.amount() > 0);
   /** The card the client picked; until then the default one, or the first. */
   protected readonly cardId = signal<number | null>(null);
+  /** The card was declined and the client chose to change it: the card list is highlighted. */
+  protected readonly pickAnotherCard = signal(false);
   protected readonly selectedCard = computed(() => {
     const methods = this.payments.methods();
     const picked = methods.find((method) => method.id === this.cardId());
@@ -291,25 +302,59 @@ export class BookingConfirmModalComponent implements OnInit {
     const done = this.pendingTasks.add();
     try {
       this.failure.set(null);
+      this.pickAnotherCard.set(false);
       const { start, end } = this.slot();
       const paymentMethodId = this.needsCard() ? this.selectedCard() : null;
-      const booking = await this.bookings.createBooking({
+      const request: CreateBookingRequest = {
         courtId: this.selectedCourt(),
         date: this.date(),
         slots: [{ start, end }],
         ...(paymentMethodId !== null && { paymentMethodId }),
-      });
+      };
+      const booking = paymentMethodId === null ? await this.bookings.createBooking(request) : await this.pay(request);
       if (booking) {
         void this.wallet.refreshBalance();
         await this.modal.dismiss(booking, 'booked');
       } else if (this.bookings.slotTaken()) {
         await this.modal.dismiss(null, 'taken');
-      } else {
+      } else if (!this.failure()) {
         this.failure.set(this.bookings.error() ?? 'No se pudo crear la reserva.');
       }
     } finally {
       done();
     }
+  }
+
+  protected pickCard(id: number): void {
+    this.cardId.set(id);
+    this.pickAnotherCard.set(false);
+  }
+
+  /** Books inside the bank progress (money remainder only). Resolves to `null` unless paid. */
+  private async pay(request: CreateBookingRequest): Promise<Booking | null> {
+    const card = this.payments.methods().find((method) => method.id === request.paymentMethodId);
+    const result = await this.payment.run({
+      amount: this.amount(),
+      method: card ? { brand: card.brand, last4: card.last4 } : null,
+      action: async () => {
+        const booking = await this.bookings.createBooking(request);
+        if (!booking) {
+          throw new PaymentError(
+            this.bookings.failureKind() ?? 'failed',
+            this.bookings.error() ?? 'No se pudo crear la reserva.',
+          );
+        }
+        return booking;
+      },
+    });
+    if (result.status === 'success' && result.value) {
+      return result.value;
+    }
+    this.pickAnotherCard.set(result.status === 'declined');
+    if (!this.bookings.slotTaken()) {
+      this.failure.set(result.message ?? this.bookings.error() ?? 'No se pudo crear la reserva.');
+    }
+    return null;
   }
 
   protected cancel(): void {

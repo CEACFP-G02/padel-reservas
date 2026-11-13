@@ -22,6 +22,8 @@ import { addIcons } from 'ionicons';
 import { alertCircleOutline, cardOutline, ticketOutline, walletOutline } from 'ionicons/icons';
 
 import { CreditTransaction } from '../../../shared/models';
+import { PaymentError } from '../../../shared/payment/payment-error';
+import { PaymentProgressService } from '../../../shared/payment/payment-progress.service';
 import { formatPrice, formatTimestamp } from '../../../shared/util/format';
 import { PaymentMethodFacade } from '../../payment-method/payment-method.facade';
 import { WalletFacade } from '../wallet.facade';
@@ -91,9 +93,9 @@ addIcons({ alertCircleOutline, cardOutline, ticketOutline, walletOutline });
         </div>
 
         @if (payments.methods().length) {
-          <ion-list inset="true" class="card-options">
+          <ion-list inset="true" class="card-options" data-testid="card-options" [class.attention]="pickAnotherCard()">
             <ion-list-header>Pagar con</ion-list-header>
-            <ion-radio-group [value]="selectedCard()" (ionChange)="cardId.set($event.detail.value)">
+            <ion-radio-group [value]="selectedCard()" (ionChange)="pickCard($event.detail.value)">
               @for (method of payments.methods(); track method.id) {
                 <ion-item>
                   <ion-radio data-testid="card-option" [value]="method.id">
@@ -209,6 +211,12 @@ addIcons({ alertCircleOutline, cardOutline, ticketOutline, walletOutline });
     .card-options ion-list-header {
       padding-inline-start: var(--app-space-2);
     }
+    .card-options {
+      transition: box-shadow 200ms ease;
+    }
+    .card-options.attention {
+      box-shadow: 0 0 0 2px var(--ion-color-secondary);
+    }
     .credits {
       color: var(--ion-color-primary);
       font-size: 16px;
@@ -229,10 +237,13 @@ export class WalletPage {
   protected readonly payments = inject(PaymentMethodFacade);
   private readonly toasts = inject(ToastController);
   private readonly pendingTasks = inject(PendingTasks);
+  private readonly payment = inject(PaymentProgressService);
 
   protected readonly packId = signal<number | null>(null);
   /** The card the client picked; until then the default one (listed first). */
   protected readonly cardId = signal<number | null>(null);
+  /** The card was declined and the client chose to change it: the card list is highlighted. */
+  protected readonly pickAnotherCard = signal(false);
   protected readonly selectedCard = computed(() => {
     const methods = this.payments.methods();
     return (methods.find((method) => method.id === this.cardId()) ?? methods[0])?.id ?? null;
@@ -273,17 +284,48 @@ export class WalletPage {
     if (packId === null || cardId === null) {
       return;
     }
+    const pack = this.wallet.packs().find((offer) => offer.id === packId);
+    const card = this.payments.methods().find((method) => method.id === cardId);
+    this.pickAnotherCard.set(false);
     const done = this.pendingTasks.add();
     try {
-      if (await this.wallet.buyPack(packId, cardId)) {
-        const size = this.wallet.packs().find((pack) => pack.id === packId)?.size;
+      // A free pack is not charged, so there is no bank to contact.
+      const paid = pack?.price
+        ? (
+            await this.payment.run({
+              amount: pack.price,
+              method: card ? { brand: card.brand, last4: card.last4 } : null,
+              action: () => this.purchase(packId, cardId),
+            })
+          ).status
+        : (await this.wallet.buyPack(packId, cardId))
+          ? 'success'
+          : 'error';
+      if (paid === 'success') {
         await (
-          await this.toasts.create({ message: `¡Listo! Has añadido ${size} créditos.`, color: 'success', duration: 3000 })
+          await this.toasts.create({ message: `¡Listo! Has añadido ${pack?.size} créditos.`, color: 'success', duration: 3000 })
         ).present();
         this.packId.set(null);
+      } else if (paid === 'declined') {
+        this.pickAnotherCard.set(true);
       }
     } finally {
       done();
+    }
+  }
+
+  protected pickCard(id: number): void {
+    this.cardId.set(id);
+    this.pickAnotherCard.set(false);
+  }
+
+  /** The purchase as a payment action: a failure rejects with what kind it was, for the progress modal. */
+  private async purchase(packId: number, cardId: number): Promise<void> {
+    if (!(await this.wallet.buyPack(packId, cardId))) {
+      throw new PaymentError(
+        this.wallet.purchaseFailure() ?? 'failed',
+        this.wallet.purchaseError() ?? 'No se pudo completar la compra.',
+      );
     }
   }
 }

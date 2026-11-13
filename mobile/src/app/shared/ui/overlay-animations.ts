@@ -7,7 +7,7 @@ const SHOWN = 'translateY(0) scale(1)';
 const BEFORE_ENTER = 'translateY(24px) scale(0.92)';
 const AFTER_LEAVE = 'translateY(16px) scale(0.95)';
 
-const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+export const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
 /** ion-modal renders its backdrop and wrapper in a shadow root; ion-alert is scoped. */
 const parts = (baseEl: HTMLElement, wrapperSelector: string) => {

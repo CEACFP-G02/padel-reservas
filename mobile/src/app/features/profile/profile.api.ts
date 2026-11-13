@@ -3,9 +3,9 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
-import { UpdateProfileRequest, User } from '../../shared/models';
+import { User } from '../../shared/models';
 
-/** Self profile via `/auth/me` (docs/api.md#users--clients--apiv1users). */
+/** Own profile via `GET /auth/me` (docs/api.md#auth--apiv1auth). */
 @Injectable({ providedIn: 'root' })
 export class ProfileApi {
   private readonly http = inject(HttpClient);
@@ -13,9 +13,5 @@ export class ProfileApi {
 
   getMe(): Observable<User> {
     return this.http.get<User>(this.meUrl);
-  }
-
-  updateMe(body: UpdateProfileRequest): Observable<User> {
-    return this.http.patch<User>(this.meUrl, body);
   }
 }

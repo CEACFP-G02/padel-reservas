@@ -4,6 +4,8 @@ import { ModalController, provideIonicAngular } from '@ionic/angular';
 
 import { Booking, CreateBookingRequest, PaymentMethod, SlotResponse } from '../../../shared/models';
 import { bookingFixture } from '../../../testing/fixtures';
+import { PaymentProgressService } from '../../../shared/payment/payment-progress.service';
+import { fakePaymentProgress } from '../../../testing/fake-payment-progress';
 import { textOf } from '../../../testing/text';
 import { PaymentMethodFacade } from '../../payment-method/payment-method.facade';
 import { WalletFacade } from '../../wallet/wallet.facade';
@@ -20,6 +22,8 @@ describe('BookingConfirmModalComponent', () => {
   let methods: ReturnType<typeof signal<PaymentMethod[]>>;
   let refreshBalance: ReturnType<typeof vi.fn>;
   let listMethods: ReturnType<typeof vi.fn>;
+  let failureKind: ReturnType<typeof signal<'declined' | 'rejected' | 'failed' | null>>;
+  let payment: ReturnType<typeof fakePaymentProgress>;
   const visa: PaymentMethod = { id: 7, brand: 'VISA', last4: '4242', expiry: '2028-12', default: true };
   const master: PaymentMethod = { id: 8, brand: 'MASTERCARD', last4: '4444', expiry: '2029-01', default: false };
 
@@ -32,7 +36,8 @@ describe('BookingConfirmModalComponent', () => {
       imports: [BookingConfirmModalComponent],
       providers: [
         provideIonicAngular(),
-        { provide: BookingFacade, useValue: { createBooking, error, slotTaken, loading: signal(false) } },
+        { provide: BookingFacade, useValue: { createBooking, error, slotTaken, failureKind, loading: signal(false) } },
+        { provide: PaymentProgressService, useValue: payment },
         { provide: ModalController, useValue: { dismiss } },
         { provide: WalletFacade, useValue: { balance, refreshBalance } },
         {
@@ -61,6 +66,8 @@ describe('BookingConfirmModalComponent', () => {
     methods = signal<PaymentMethod[]>([visa, master]);
     refreshBalance = vi.fn().mockResolvedValue(undefined);
     listMethods = vi.fn().mockResolvedValue(undefined);
+    failureKind = signal<'declined' | 'rejected' | 'failed' | null>(null);
+    payment = fakePaymentProgress();
   });
 
   it('shows the date, time, court and price to confirm', () => {
@@ -168,6 +175,7 @@ describe('BookingConfirmModalComponent', () => {
       await fixture.whenStable();
 
       expect(createBooking).toHaveBeenCalledWith({ courtId: 3, date: '2026-06-08', slots: [{ start: '07:00', end: '08:00' }] });
+      expect(payment.run).not.toHaveBeenCalled();
       expect(refreshBalance).toHaveBeenCalledTimes(2);
       expect(dismiss).toHaveBeenCalledWith(bookingFixture(), 'booked');
     });
@@ -227,6 +235,69 @@ describe('BookingConfirmModalComponent', () => {
 
       expect(dismiss).not.toHaveBeenCalled();
       expect(text(fixture)).toContain('Pago rechazado: la reserva no se ha hecho. Prueba con otra tarjeta.');
+    });
+
+    it('a money remainder is paid inside the bank progress with the amount and the chosen card', async () => {
+      balance.set(0);
+      const fixture = render([3]);
+
+      click(fixture, 'confirm-booking');
+      await fixture.whenStable();
+
+      expect(payment.run).toHaveBeenCalledWith(
+        expect.objectContaining({ amount: 16, method: { brand: 'VISA', last4: '4242' } }),
+      );
+      expect(createBooking).toHaveBeenCalledWith(expect.objectContaining({ paymentMethodId: 7 }));
+      expect(refreshBalance).toHaveBeenCalledTimes(2);
+      expect(dismiss).toHaveBeenCalledWith(bookingFixture(), 'booked');
+    });
+
+    it('the action tells a declined card apart for the progress modal', async () => {
+      balance.set(0);
+      createBooking.mockImplementation(async () => {
+        error.set('Pago rechazado: la reserva no se ha hecho. Prueba con otra tarjeta.');
+        failureKind.set('declined');
+        return null;
+      });
+      let thrown: unknown;
+      payment.run.mockImplementation(async (request) => {
+        await request.action().catch((e: unknown) => (thrown = e));
+        return { status: 'declined', message: 'x' };
+      });
+      const fixture = render([3]);
+
+      click(fixture, 'confirm-booking');
+      await fixture.whenStable();
+
+      expect(thrown).toEqual(expect.objectContaining({ kind: 'declined' }));
+    });
+
+    it('Cambiar tarjeta returns to the card choice, highlighted, with the reason', async () => {
+      balance.set(0);
+      payment.run.mockResolvedValue({ status: 'declined', message: 'Pago rechazado: la reserva no se ha hecho.' });
+      const fixture = render([3]);
+
+      click(fixture, 'confirm-booking');
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(dismiss).not.toHaveBeenCalled();
+      expect(fixture.nativeElement.querySelector('[data-testid="card-options"]').classList).toContain('attention');
+      expect(text(fixture)).toContain('Pago rechazado: la reserva no se ha hecho.');
+    });
+
+    it('closing a failed payment stays here with the reason and no highlight', async () => {
+      balance.set(0);
+      payment.run.mockResolvedValue({ status: 'error', message: 'No se pudo crear la reserva.' });
+      const fixture = render([3]);
+
+      click(fixture, 'confirm-booking');
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(dismiss).not.toHaveBeenCalled();
+      expect(fixture.nativeElement.querySelector('[data-testid="card-options"]').classList).not.toContain('attention');
+      expect(text(fixture)).toContain('No se pudo crear la reserva.');
     });
 
     it('a slot taken meanwhile closes as taken, with nothing charged', async () => {

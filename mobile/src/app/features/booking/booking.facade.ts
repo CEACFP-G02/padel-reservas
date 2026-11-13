@@ -3,6 +3,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
 import { ApiError, Booking, BookingStatus, CreateBookingRequest, MyBookingsQuery } from '../../shared/models';
+import { PaymentFailureKind } from '../../shared/payment/payment-error';
 import { BookingApi } from './booking.api';
 
 /** Spanish messages for the documented POST /bookings rejections (the API's own messages are in English). */
@@ -52,6 +53,7 @@ export class BookingFacade {
   private readonly _loading = signal(false);
   private readonly _error = signal<string | null>(null);
   private readonly _slotTaken = signal(false);
+  private readonly _failureKind = signal<PaymentFailureKind | null>(null);
 
   readonly myBookings = this._myBookings.asReadonly();
   readonly selected = this._selected.asReadonly();
@@ -59,6 +61,11 @@ export class BookingFacade {
   readonly error = this._error.asReadonly();
   /** The last createBooking failed because the slot was taken meanwhile (409): refresh availability. */
   readonly slotTaken = this._slotTaken.asReadonly();
+  /**
+   * Kind of the last createBooking failure: a declined card (402), a request refused before charging
+   * (400/404/409), or anything else.
+   */
+  readonly failureKind = this._failureKind.asReadonly();
 
   /**
    * UC: Create booking (for self) on one court, paid credit first and then with `paymentMethodId` for the rest.
@@ -68,6 +75,7 @@ export class BookingFacade {
     this._loading.set(true);
     this._error.set(null);
     this._slotTaken.set(false);
+    this._failureKind.set(null);
     try {
       const booking = await firstValueFrom(this.api.create(request));
       this._myBookings.update((bookings) => [booking, ...bookings]);
@@ -76,6 +84,7 @@ export class BookingFacade {
       const status = err instanceof HttpErrorResponse ? err.status : 0;
       const message = err instanceof HttpErrorResponse ? ((err.error as ApiError | null)?.message ?? '') : '';
       this._slotTaken.set(status === 409);
+      this._failureKind.set(status === 402 ? 'declined' : [400, 404, 409].includes(status) ? 'rejected' : 'failed');
       this._error.set(createErrorOf(status, message));
       return null;
     } finally {

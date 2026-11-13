@@ -22,11 +22,4 @@ describe('ProfileApi', () => {
     api.getMe().subscribe();
     expect(http.expectOne(me).request.method).toBe('GET');
   });
-
-  it('updateMe PATCHes /auth/me with only the changed fields', () => {
-    api.updateMe({ phone: '600000000' }).subscribe();
-    const req = http.expectOne(me);
-    expect(req.request.method).toBe('PATCH');
-    expect(req.request.body).toEqual({ phone: '600000000' });
-  });
 });

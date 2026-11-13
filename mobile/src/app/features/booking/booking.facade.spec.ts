@@ -271,5 +271,31 @@ describe('BookingFacade', () => {
       await pending;
       expect(facade.error()).toBe('Esa pista ya no está disponible. Vuelve a buscar.');
     });
+
+    it.each([
+      [402, 'Payment declined: the booking was not made', 'declined'],
+      [400, 'paymentMethodId is required to pay the 1 slot not covered by credits', 'rejected'],
+      [404, 'Payment method 9 not found', 'rejected'],
+      [409, '07:00-08:00 is not available on court 3', 'rejected'],
+      [500, 'boom', 'failed'],
+    ] as const)('tells what kind of failure a %s was, for the payment progress', async (status, message, kind) => {
+      const pending = facade.createBooking({ ...request, paymentMethodId: 7 });
+      fail(status, message);
+      await pending;
+
+      expect(facade.failureKind()).toBe(kind);
+    });
+
+    it('a new attempt, and a booking made, have no failure kind', async () => {
+      const failing = facade.createBooking(request);
+      fail(402, 'Payment declined');
+      await failing;
+
+      const pending = facade.createBooking(request);
+      expect(facade.failureKind()).toBeNull();
+      http.expectOne(`${environment.apiBaseUrl}/bookings`).flush(bookingFixture());
+      await pending;
+      expect(facade.failureKind()).toBeNull();
+    });
   });
 });
