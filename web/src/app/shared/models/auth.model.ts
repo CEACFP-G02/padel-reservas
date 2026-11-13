@@ -26,6 +26,3 @@ export interface RefreshTokenRequest {
 export interface RefreshTokenResponse {
   accessToken: string;
 }
-
-/** PATCH /auth/me: only the fields that change. */
-export type UpdateProfileRequest = Partial<Pick<User, 'name' | 'phone'>>;

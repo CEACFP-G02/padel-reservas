@@ -1,4 +1,4 @@
-import { PageRequest } from './common';
+import { IsoDate, IsoTime, PageRequest } from './common';
 import { CourtType } from './enums';
 
 export interface Court {
@@ -23,4 +23,18 @@ export type UpdateCourtRequest = Partial<CourtRequest>;
 export interface CourtFilters extends PageRequest {
   type?: CourtType;
   active?: boolean;
+}
+
+/** One slot of a court's day grid (`GET /courts/{id}/availability?date=`). */
+export interface CourtDaySlot {
+  start: IsoTime;
+  end: IsoTime;
+  available: boolean;
+}
+
+export interface CourtDayAvailability {
+  courtId: number;
+  courtName: string;
+  date: IsoDate;
+  slots: CourtDaySlot[];
 }

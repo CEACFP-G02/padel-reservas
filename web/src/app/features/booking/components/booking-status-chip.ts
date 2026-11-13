@@ -1,0 +1,29 @@
+import { Component, computed, input } from '@angular/core';
+
+import { BookingStatus } from '../../../shared/models';
+import { BOOKING_STATUS_LABELS } from '../booking-labels';
+
+/** Status pill of a booking: confirmed teal, completed grey, cancelled amber. */
+@Component({
+  selector: 'app-booking-status-chip',
+  template: `<span data-testid="status-chip" [class]="'status ' + tone()">{{ label() }}</span>`,
+  styles: `
+    .status.confirmed {
+      background: var(--mat-sys-primary-container);
+      color: var(--mat-sys-on-primary-container);
+    }
+    .status.completed {
+      background: var(--app-neutral-soft);
+      color: var(--mat-sys-on-surface-variant);
+    }
+    .status.cancelled {
+      background: var(--app-warn-soft);
+      color: var(--app-warn);
+    }
+  `,
+})
+export class BookingStatusChip {
+  readonly status = input.required<BookingStatus>();
+  protected readonly label = computed(() => BOOKING_STATUS_LABELS[this.status()]);
+  protected readonly tone = computed(() => this.status().toLowerCase());
+}

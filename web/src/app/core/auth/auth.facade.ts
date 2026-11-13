@@ -3,8 +3,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
-import { LoginRequest, Role, UpdateProfileRequest, User } from '../../shared/models';
-import { todo } from '../../shared/util/todo';
+import { LoginRequest, Role, User } from '../../shared/models';
 import { AuthApi } from './auth.api';
 import { StoredTokens, decodeJwtPayload, readTokens, writeTokens } from './token-storage';
 
@@ -59,11 +58,6 @@ export class AuthFacade {
   /** Restores the profile after a reload (login already returns the user). */
   async loadCurrentUser(): Promise<void> {
     this._currentUser.set(await firstValueFrom(this.api.me()));
-  }
-
-  async updateProfile(request: UpdateProfileRequest): Promise<void> {
-    // TODO: api.updateMe(request) -> _currentUser.set(user) — see docs/api.md#users--clients--apiv1users
-    todo('AuthFacade.updateProfile', 'users--clients--apiv1users');
   }
 
   logout(): void {

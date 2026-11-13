@@ -45,12 +45,4 @@ describe('AuthApi', () => {
     api.me().subscribe();
     expect(http.expectOne(`${API}/auth/me`).request.method).toBe('GET');
   });
-
-  it('updateMe PATCHes /auth/me with the changed fields', () => {
-    api.updateMe({ phone: '600000000' }).subscribe();
-
-    const req = http.expectOne(`${API}/auth/me`);
-    expect(req.request.method).toBe('PATCH');
-    expect(req.request.body).toEqual({ phone: '600000000' });
-  });
 });

@@ -1,4 +1,4 @@
-import { Booking, BookingStatus } from '../shared/models';
+import { Booking, BookingStatus, Client, Court, CourtType } from '../shared/models';
 
 export const bookingFixture: Booking = {
   id: 5001,
@@ -11,4 +11,22 @@ export const bookingFixture: Booking = {
   totalPrice: 16,
   createdAt: '2026-05-30T10:15:00Z',
   slots: [{ start: '07:00', end: '08:00', price: 16 }],
+};
+
+/** The client of {@link bookingFixture}. */
+export const clientFixture: Client = {
+  id: 42,
+  name: 'Demo Client',
+  email: 'demo@padel.test',
+  phone: '600000000',
+  active: true,
+};
+
+/** The court of {@link bookingFixture}. */
+export const courtFixture: Court = {
+  id: 3,
+  name: 'Court 3',
+  type: CourtType.GLASS,
+  indoor: true,
+  active: true,
 };

@@ -3,7 +3,15 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
-import { Court, CourtFilters, CourtRequest, PageResponse, UpdateCourtRequest } from '../../shared/models';
+import {
+  Court,
+  CourtDayAvailability,
+  CourtFilters,
+  CourtRequest,
+  IsoDate,
+  PageResponse,
+  UpdateCourtRequest,
+} from '../../shared/models';
 import { toHttpParams } from '../../shared/util/http-params';
 
 /** REST client for `/courts` — see docs/api.md#courts--apiv1courts. */
@@ -31,5 +39,12 @@ export class CourtApi {
   /** Soft delete: the court becomes inactive, its bookings are kept. */
   deactivate(id: number): Observable<void> {
     return this.http.delete<void>(`${this.baseUrl}/${id}`);
+  }
+
+  /** Every slot of one court's day, flagged free or not (docs/api.md#availability--apiv1availability). */
+  availability(id: number, date: IsoDate): Observable<CourtDayAvailability> {
+    return this.http.get<CourtDayAvailability>(`${this.baseUrl}/${id}/availability`, {
+      params: { date },
+    });
   }
 }

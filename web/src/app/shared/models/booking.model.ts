@@ -38,6 +38,12 @@ export interface RescheduleBookingRequest {
   slots: TimeRange[];
 }
 
+/** A slot a booking can be moved to: `current` = one of its own slots (free for itself). */
+export interface RescheduleSlot extends TimeRange {
+  available: boolean;
+  current: boolean;
+}
+
 export interface BookingFilters extends PageRequest {
   date?: IsoDate;
   courtId?: number;

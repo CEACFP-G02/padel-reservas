@@ -8,13 +8,18 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
 import { RouterLink } from '@angular/router';
 
 import { Booking, BookingStatus } from '../../../shared/models';
 import { toIsoDate } from '../../../shared/util/date';
 import { BookingFacade } from '../booking.facade';
-import { BookingFormDialog } from './booking-form.dialog';
+import { BookingStatusChip } from '../components/booking-status-chip';
+import { CancelBookingDialog } from './cancel-booking.dialog';
+import { RescheduleBookingDialog } from './reschedule-booking.dialog';
+
+const SNACK_DURATION = { duration: 4000 };
 
 @Component({
   selector: 'app-booking-list-page',
@@ -29,13 +34,14 @@ import { BookingFormDialog } from './booking-form.dialog';
     MatPaginatorModule,
     RouterLink,
     CurrencyPipe,
+    BookingStatusChip,
   ],
   template: `
     <header class="page-header">
       <h1>Reservas</h1>
-      <button matButton="filled" (click)="openCreate()">
+      <a matButton="filled" routerLink="/availability" data-testid="manual-booking">
         <mat-icon>add</mat-icon> Reserva manual
-      </button>
+      </a>
     </header>
 
     <mat-form-field appearance="outline">
@@ -76,7 +82,7 @@ import { BookingFormDialog } from './booking-form.dialog';
         <ng-container matColumnDef="status">
           <th mat-header-cell *matHeaderCellDef>Estado</th>
           <td mat-cell *matCellDef="let b">
-            <span class="status" [class.off]="b.status !== confirmed">{{ b.status }}</span>
+            <app-booking-status-chip [status]="b.status" />
           </td>
         </ng-container>
         <ng-container matColumnDef="totalPrice">
@@ -120,6 +126,7 @@ import { BookingFormDialog } from './booking-form.dialog';
 export class BookingListPage {
   protected readonly facade = inject(BookingFacade);
   private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
   protected readonly confirmed = BookingStatus.CONFIRMED;
   protected readonly columns = ['id', 'date', 'court', 'client', 'status', 'totalPrice', 'actions'];
 
@@ -143,18 +150,28 @@ export class BookingListPage {
     });
   }
 
-  protected openCreate(): void {
-    // TODO: on close with a request -> facade.createBooking(request); snackbar on 409 — see docs/api.md#bookings--apiv1bookings
-    this.dialog.open(BookingFormDialog);
-  }
-
   protected openReschedule(booking: Booking): void {
-    // TODO: on close with a request -> facade.rescheduleBooking(booking.id, request) — see docs/api.md#bookings--apiv1bookings
-    this.dialog.open(BookingFormDialog, { data: booking });
+    this.dialog
+      .open<RescheduleBookingDialog, Booking, Booking>(RescheduleBookingDialog, { data: booking })
+      .afterClosed()
+      .subscribe((moved) => {
+        if (moved) {
+          this.snackBar.open('Reserva reprogramada.', 'OK', SNACK_DURATION);
+        }
+      });
   }
 
+  /** The facade marks a cancelled booking locally; a rejected cancel means the list is stale, so it is reloaded. */
   protected cancel(booking: Booking): void {
-    // TODO: confirm dialog + snackbar (DELETE soft-cancels) — see docs/api.md#bookings--apiv1bookings
-    void this.facade.cancelBooking(booking.id);
+    const dialogRef = this.dialog.open<CancelBookingDialog, Booking, boolean>(CancelBookingDialog, {
+      data: booking,
+    });
+    dialogRef.afterClosed().subscribe((cancelled) => {
+      if (cancelled) {
+        this.snackBar.open('Reserva cancelada.', 'OK', SNACK_DURATION);
+      } else if (dialogRef.componentInstance?.failed?.()) {
+        void this.facade.listBookings(this.facade.filters());
+      }
+    });
   }
 }

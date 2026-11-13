@@ -177,6 +177,4 @@ describe('AuthFacade', () => {
     expect(readTokens()).toBeNull();
     expect(router.navigate).toHaveBeenCalledWith(['/login']);
   });
-
-  it.todo('updateProfile PATCHes /auth/me and replaces currentUser');
 });
