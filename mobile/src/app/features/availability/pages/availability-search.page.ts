@@ -1,5 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import {
   IonButton,
   IonButtons,
@@ -29,7 +29,8 @@ import { toIsoDate } from '../../../shared/util/date';
 import { EmptyStateComponent } from '../../../shared/ui/empty-state.component';
 import { formatDay, formatPrice } from '../../../shared/util/format';
 import { BookingConfirmModalComponent } from '../../booking/components/booking-confirm.modal';
-import { BookingFacade } from '../../booking/booking.facade';
+import { BookingGroupResultModalComponent } from '../../booking/components/booking-group-result.modal';
+import { BookingFacade, BookingGroupOutcome } from '../../booking/booking.facade';
 import { AvailabilityFacade } from '../availability.facade';
 
 addIcons({ alertCircleOutline, calendarClearOutline, calendarOutline, tennisballOutline, timeOutline });
@@ -190,6 +191,7 @@ export class AvailabilitySearchPage {
   private readonly bookings = inject(BookingFacade);
   private readonly modals = inject(ModalController);
   private readonly toasts = inject(ToastController);
+  private readonly router = inject(Router);
 
   protected readonly today = toIsoDate(new Date());
   protected readonly courtOptions = [1, 2, 3, 4];
@@ -223,12 +225,20 @@ export class AvailabilitySearchPage {
     this.search();
   }
 
-  /** Opens the confirm-and-book modal; afterwards the free slots are refreshed, since they have changed. */
+  /**
+   * Opens the confirm-and-book modal; afterwards the free slots are refreshed, since they have changed. Several
+   * courts booked at once end in the group result, which can lead to "Mis reservas".
+   */
   protected async book(date: IsoDate, slot: SlotResponse): Promise<void> {
     const modal = await this.modals.create({ component: BookingConfirmModalComponent, componentProps: { date, slot } });
     await modal.present();
-    const { data, role } = await modal.onDidDismiss<Booking>();
-    if (role === 'booked' && data) {
+    const { data, role } = await modal.onDidDismiss<Booking | BookingGroupOutcome>();
+    if (role === 'group' && data && 'results' in data) {
+      void this.facade.refresh();
+      await this.showGroupResult(date, slot, data);
+      return;
+    }
+    if (role === 'booked' && data && !('results' in data)) {
       await this.toast(`Reserva confirmada: ${data.courtName}, ${formatDay(date)} a las ${slot.start}`, 'success');
     } else if (role === 'taken') {
       await this.toast(this.bookings.error() ?? 'Ese turno ya no está libre. Vuelve a buscar.', 'danger');
@@ -236,6 +246,18 @@ export class AvailabilitySearchPage {
       return;
     }
     await this.facade.refresh();
+  }
+
+  private async showGroupResult(date: IsoDate, slot: SlotResponse, outcome: BookingGroupOutcome): Promise<void> {
+    const modal = await this.modals.create({
+      component: BookingGroupResultModalComponent,
+      componentProps: { date, slot, outcome },
+    });
+    await modal.present();
+    const { role } = await modal.onDidDismiss();
+    if (role === 'my-bookings') {
+      await this.router.navigateByUrl('/tabs/bookings');
+    }
   }
 
   private async toast(message: string, color: 'success' | 'danger'): Promise<void> {

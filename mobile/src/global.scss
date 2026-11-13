@@ -388,3 +388,71 @@ app-payment-progress-modal .mark-path {
     stroke-dashoffset: 0;
   }
 }
+
+/* Booking confirm modal: court checkboxes, per-court lines and the sticky checkout bar (kept here for the component style budget). */
+app-booking-confirm-modal {
+  .court-options ion-checkbox::part(label) {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .court-name {
+    font-weight: 600;
+  }
+  .court-kind {
+    color: var(--app-muted);
+    font-size: 13px;
+  }
+  .court-price {
+    color: var(--ion-color-primary);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .group-lines {
+    margin-bottom: var(--app-space-2);
+    border: 1px solid var(--app-border);
+    border-radius: var(--app-radius);
+    background: var(--app-surface);
+  }
+  .group-line {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 2px 12px;
+    padding: 10px var(--app-space-2);
+    border-bottom: 1px solid var(--app-border);
+    font-variant-numeric: tabular-nums;
+  }
+  .group-line:last-child {
+    border-bottom: 0;
+  }
+  .line-court {
+    font-weight: 600;
+  }
+  .line-time,
+  .line-split {
+    color: var(--app-muted);
+    font-size: 13px;
+  }
+  .line-total {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+    align-self: center;
+  }
+  .checkout-bar {
+    padding: 12px var(--app-space-2) calc(12px + var(--ion-safe-area-bottom, 0px));
+    border-top: 1px solid var(--app-border);
+    background: var(--app-surface);
+    box-shadow: 0 -4px 16px rgb(15 23 42 / 0.08);
+  }
+  .checkout-summary {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-bottom: 8px;
+    font-variant-numeric: tabular-nums;
+  }
+  .checkout-summary span {
+    color: var(--app-muted);
+    font-size: 13px;
+  }
+}

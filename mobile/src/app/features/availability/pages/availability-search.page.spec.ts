@@ -1,13 +1,14 @@
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { ModalController, provideIonicAngular, ToastController } from '@ionic/angular';
 
 import { AvailabilityQuery, AvailabilityResponse, SlotResponse } from '../../../shared/models';
 import { toIsoDate } from '../../../shared/util/date';
 import { bookingFixture } from '../../../testing/fixtures';
 import { BookingConfirmModalComponent } from '../../booking/components/booking-confirm.modal';
-import { BookingFacade } from '../../booking/booking.facade';
+import { BookingGroupResultModalComponent } from '../../booking/components/booking-group-result.modal';
+import { BookingFacade, BookingGroupOutcome } from '../../booking/booking.facade';
 import { AvailabilityFacade } from '../availability.facade';
 import { AvailabilitySearchPage } from './availability-search.page';
 
@@ -216,6 +217,64 @@ describe('AvailabilitySearchPage', () => {
 
       expect(toastCreate).not.toHaveBeenCalled();
       expect(refresh).not.toHaveBeenCalled();
+    });
+      describe('several courts', () => {
+      const outcome: BookingGroupOutcome = {
+        results: [
+          { courtId: 1, booking: bookingFixture({ courtId: 1 }), reason: null },
+          { courtId: 3, booking: null, reason: 'Pista ocupada' },
+        ],
+        booked: [bookingFixture({ courtId: 1 })],
+        creditsUsed: 1,
+        amountCharged: 0,
+        paymentStatus: null,
+        error: 'Ese turno ya no está libre en esa pista. Vuelve a buscar.',
+      };
+
+      /** The confirm modal closes with the group outcome, then the result modal closes with `resultRole`. */
+      function groupThen(resultRole: string) {
+        const confirm = { present: vi.fn(), onDidDismiss: vi.fn().mockResolvedValue({ role: 'group', data: outcome }) };
+        const resultModal = { present: vi.fn(), onDidDismiss: vi.fn().mockResolvedValue({ role: resultRole }) };
+        modalCreate.mockResolvedValueOnce(confirm).mockResolvedValueOnce(resultModal);
+        return resultModal;
+      }
+
+      it('shows the group result, without a toast, and refreshes the free slots', async () => {
+        const resultModal = groupThen('close');
+        const page = render().componentInstance;
+
+        await page['book']('2026-06-08', slot([1, 3]));
+
+        expect(modalCreate).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            component: BookingGroupResultModalComponent,
+            componentProps: { date: '2026-06-08', slot: slot([1, 3]), outcome },
+          }),
+        );
+        expect(resultModal.present).toHaveBeenCalled();
+        expect(toastCreate).not.toHaveBeenCalled();
+        expect(refresh).toHaveBeenCalled();
+      });
+
+      it('"Ver mis reservas" goes to Mis reservas', async () => {
+        groupThen('my-bookings');
+        const fixture = render();
+        const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+
+        await fixture.componentInstance['book']('2026-06-08', slot([1, 3]));
+
+        expect(navigate).toHaveBeenCalledWith('/tabs/bookings');
+      });
+
+      it('"Cerrar" stays on the search', async () => {
+        groupThen('close');
+        const fixture = render();
+        const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+
+        await fixture.componentInstance['book']('2026-06-08', slot([1, 3]));
+
+        expect(navigate).not.toHaveBeenCalled();
+      });
     });
   });
 });

@@ -1,8 +1,10 @@
-import { Component, OnInit, PendingTasks, computed, inject, input, signal } from '@angular/core';
+import { Component, OnInit, PendingTasks, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import {
   IonButton,
   IonButtons,
+  IonCheckbox,
   IonContent,
+  IonFooter,
   IonHeader,
   IonIcon,
   IonItem,
@@ -34,15 +36,20 @@ import { PaymentProgressService } from '../../../shared/payment/payment-progress
 import { formatDay, formatPrice } from '../../../shared/util/format';
 import { PaymentMethodFacade } from '../../payment-method/payment-method.facade';
 import { WalletFacade } from '../../wallet/wallet.facade';
-import { BookingFacade } from '../booking.facade';
+import { courtKind } from '../../court/court-schedule';
+import { CourtFacade } from '../../court/court.facade';
+import { BookingFacade, BookingGroupRequest } from '../booking.facade';
+import { GroupPlan, groupPaymentLabel, groupSummaryLabel, lineLabel, planGroup } from '../booking-group';
 
 addIcons({ alertCircleOutline, calendarOutline, cardOutline, pricetagOutline, tennisballOutline, ticketOutline, timeOutline });
 
 /**
- * Confirm-and-book step for one free slot, paid credit first (docs/api.md, "Paying a client booking"): with a
- * credit the slot costs nothing; otherwise its price is charged to the card the client picks (the default one
- * preselected). The server makes the final split; this shows it with the last known balance. Dismisses with role `booked` (data: the booking), `taken` (409:
- * someone else got it first) or `cancel`; any other failure is shown here so the client can retry.
+ * Confirm-and-book step for one free slot on one or more of its free courts, paid credit first (docs/api.md,
+ * "Paying a client booking"): credits cover the first slots, the rest is charged to the card the client picks (the
+ * default one preselected). The server makes the final split; this shows it with the last known balance.
+ * One court dismisses with role `booked` (data: the booking); several with `group` (data: the group outcome) once
+ * at least one is booked. `taken` (409 on the first court: someone else got it first) or `cancel` otherwise; any
+ * other failure is shown here so the client can retry.
  */
 @Component({
   selector: 'app-booking-confirm-modal',
@@ -52,7 +59,9 @@ addIcons({ alertCircleOutline, calendarOutline, cardOutline, pricetagOutline, te
     IonTitle,
     IonButtons,
     IonButton,
+    IonCheckbox,
     IonContent,
+    IonFooter,
     IonList,
     IonListHeader,
     IonItem,
@@ -77,7 +86,7 @@ addIcons({ alertCircleOutline, calendarOutline, cardOutline, pricetagOutline, te
       <section class="summary" aria-label="Resumen">
         <div class="summary-court">
           <span class="summary-icon"><ion-icon name="tennisball-outline" aria-hidden="true" /></span>
-          <span class="summary-court-name">Pista {{ selectedCourt() }}</span>
+          <span class="summary-court-name">{{ headline() }}</span>
         </div>
         <ion-list lines="none" class="summary-rows">
           <ion-item>
@@ -93,10 +102,44 @@ addIcons({ alertCircleOutline, calendarOutline, cardOutline, pricetagOutline, te
           <ion-item>
             <ion-icon slot="start" name="pricetag-outline" aria-hidden="true" />
             <ion-label>Precio</ion-label>
-            <ion-note slot="end" class="price">{{ price() }}</ion-note>
+            <ion-note slot="end" class="price">{{ priceLabel() }}</ion-note>
           </ion-item>
         </ion-list>
       </section>
+
+      <ion-list inset="true" class="court-options">
+        <ion-list-header>{{ slot().courtIds.length === 1 ? 'Pista' : 'Pistas' }}</ion-list-header>
+        @for (row of courtRows(); track row.id) {
+          <ion-item data-testid="court-row">
+            <ion-checkbox
+              data-testid="court-option"
+              labelPlacement="end"
+              justify="start"
+              [checked]="row.checked"
+              (ionChange)="toggleCourt(row.id, $event.detail.checked)"
+            >
+              <span class="court-name">{{ row.label }}</span>
+              @if (row.kind) {
+                <span class="court-kind">{{ row.kind }}</span>
+              }
+            </ion-checkbox>
+            <ion-note slot="end" class="court-price">{{ row.price }}</ion-note>
+          </ion-item>
+        }
+      </ion-list>
+
+      @if (plan().courts > 1) {
+        <section class="group-lines" aria-label="Tus reservas">
+          @for (line of plan().lines; track line.courtId) {
+            <div class="group-line" data-testid="group-line">
+              <span class="line-court">{{ labelOf(line.courtId) }}</span>
+              <span class="line-time">{{ slot().start }} – {{ slot().end }}</span>
+              <span class="line-split">{{ lineSplit(line) }}</span>
+              <strong class="line-total">{{ money(line.total) }}</strong>
+            </div>
+          }
+        </section>
+      }
 
       <section class="split" data-testid="payment-split" aria-label="Pago">
         <div class="split-row">
@@ -131,17 +174,6 @@ addIcons({ alertCircleOutline, calendarOutline, cardOutline, pricetagOutline, te
         }
       }
 
-      <ion-list inset="true" class="court-options">
-        <ion-list-header>Pista</ion-list-header>
-        <ion-radio-group [value]="selectedCourt()" (ionChange)="courtId.set($event.detail.value)">
-          @for (id of slot().courtIds; track id) {
-            <ion-item>
-              <ion-radio data-testid="court-option" [value]="id">Pista {{ id }}</ion-radio>
-            </ion-item>
-          }
-        </ion-radio-group>
-      </ion-list>
-
       @if (failure(); as message) {
         <div class="state-error" role="alert">
           <ion-icon name="alert-circle-outline" aria-hidden="true" />
@@ -149,10 +181,17 @@ addIcons({ alertCircleOutline, calendarOutline, cardOutline, pricetagOutline, te
         </div>
       }
 
-      <ion-button expand="block" data-testid="confirm-booking" [disabled]="!canBook()" (click)="confirm()">
-        Reservar Pista {{ selectedCourt() }}
-      </ion-button>
     </ion-content>
+
+    <ion-footer class="checkout-bar">
+      <div class="checkout-summary">
+        <strong data-testid="group-summary">{{ summary() }}</strong>
+        <span data-testid="group-payment">{{ paymentLine() }}</span>
+      </div>
+      <ion-button expand="block" data-testid="confirm-booking" [disabled]="!canBook()" (click)="confirm()">
+        {{ buttonLabel() }}
+      </ion-button>
+    </ion-footer>
   `,
   styles: `
     .summary {
@@ -260,25 +299,61 @@ export class BookingConfirmModalComponent implements OnInit {
   private readonly modal = inject(ModalController);
   private readonly pendingTasks = inject(PendingTasks);
   private readonly payment = inject(PaymentProgressService);
+  private readonly courtCatalogue = inject(CourtFacade);
 
   readonly date = input.required<IsoDate>();
   readonly slot = input.required<SlotResponse>();
 
-  /** The court the client picked; until then the first free one. */
-  protected readonly courtId = signal<number | null>(null);
-  protected readonly selectedCourt = computed(() => this.courtId() ?? this.slot().courtIds[0]);
+  /** Checked courts; a slot with a single free court starts with it checked, several start unchecked. */
+  protected readonly checked = linkedSignal<number[]>(() => {
+    const ids = this.slot().courtIds;
+    return ids.length === 1 ? [...ids] : [];
+  });
+  /** Checked courts in the order shown, which is the order the bookings are sent. */
+  protected readonly selectedIds = computed(() => this.slot().courtIds.filter((id) => this.checked().includes(id)));
   protected readonly day = computed(() => formatDay(this.date()));
-  protected readonly price = computed(() => formatPrice(this.slot().price));
   protected readonly failure = signal<string | null>(null);
 
-  /** One slot: a credit covers it if the client has any; `null` while the balance is unknown. */
-  protected readonly creditsUsed = computed(() => {
-    const balance = this.wallet.balance();
-    return balance === null ? null : Math.min(Math.max(balance, 0), 1);
-  });
-  protected readonly amount = computed(() => (this.creditsUsed() === 0 ? this.slot().price : 0));
-  protected readonly amountLabel = computed(() => (this.creditsUsed() === null ? '—' : formatPrice(this.amount())));
+  protected readonly courtRows = computed(() =>
+    this.slot().courtIds.map((id) => {
+      const court = this.courtCatalogue.courts().find((c) => c.id === id);
+      return {
+        id,
+        label: this.labelOf(id),
+        kind: court ? courtKind(court) : null,
+        price: formatPrice(this.priceOf(id)),
+        checked: this.checked().includes(id),
+      };
+    }),
+  );
+
+  /** The expected split of the checked courts with the last known balance (0 while unknown). */
+  protected readonly plan = computed<GroupPlan>(() =>
+    planGroup(
+      this.selectedIds().map((courtId) => ({ courtId, price: this.priceOf(courtId) })),
+      1,
+      this.wallet.balance() ?? 0,
+    ),
+  );
+  private readonly balanceKnown = computed(() => this.wallet.balance() !== null);
+  protected readonly creditsUsed = computed(() => (this.balanceKnown() ? this.plan().credits : null));
+  protected readonly amount = computed(() => (this.balanceKnown() ? this.plan().amount : 0));
+  protected readonly amountLabel = computed(() => (this.balanceKnown() ? formatPrice(this.amount()) : '—'));
   protected readonly needsCard = computed(() => this.amount() > 0);
+  protected readonly headline = computed(() => {
+    const ids = this.selectedIds();
+    return ids.length === 1 ? this.labelOf(ids[0]) : ids.length ? `${ids.length} pistas` : 'Elige pista';
+  });
+  protected readonly priceLabel = computed(() =>
+    formatPrice(this.selectedIds().length ? this.plan().total : this.slot().price),
+  );
+  protected readonly summary = computed(() => groupSummaryLabel(this.plan()));
+  protected readonly paymentLine = computed(() => (this.balanceKnown() ? groupPaymentLabel(this.plan()) : ''));
+  protected readonly buttonLabel = computed(() => {
+    const ids = this.selectedIds();
+    return ids.length > 1 ? `Reservar ${ids.length} pistas` : ids.length ? `Reservar ${this.labelOf(ids[0])}` : 'Reservar';
+  });
+
   /** The card the client picked; until then the default one, or the first. */
   protected readonly cardId = signal<number | null>(null);
   /** The card was declined and the client chose to change it: the card list is highlighted. */
@@ -290,15 +365,38 @@ export class BookingConfirmModalComponent implements OnInit {
   });
   protected readonly canBook = computed(
     () =>
-      !this.bookings.loading() && this.creditsUsed() !== null && (!this.needsCard() || this.selectedCard() !== null),
+      this.selectedIds().length > 0 &&
+      !this.bookings.loading() &&
+      this.creditsUsed() !== null &&
+      (!this.needsCard() || this.selectedCard() !== null),
   );
+
+  protected readonly money = formatPrice;
+  protected readonly lineSplit = lineLabel;
+
+  protected labelOf(id: number): string {
+    return this.courtCatalogue.courts().find((court) => court.id === id)?.name ?? `Pista ${id}`;
+  }
+
+  /** The court's own slot price when its schedule is known, else the slot's (lowest) price. */
+  private priceOf(id: number): number {
+    return this.courtCatalogue.schedules()[id]?.price ?? this.slot().price;
+  }
+
+  protected toggleCourt(id: number, on: boolean): void {
+    this.checked.update((ids) => (on ? (ids.includes(id) ? ids : [...ids, id]) : ids.filter((other) => other !== id)));
+  }
 
   ngOnInit(): void {
     void this.wallet.refreshBalance();
     void this.payments.listMethods();
+    void this.courtCatalogue.listCourts();
   }
 
   protected async confirm(): Promise<void> {
+    if (this.selectedIds().length > 1) {
+      return this.confirmGroup();
+    }
     const done = this.pendingTasks.add();
     try {
       this.failure.set(null);
@@ -306,7 +404,7 @@ export class BookingConfirmModalComponent implements OnInit {
       const { start, end } = this.slot();
       const paymentMethodId = this.needsCard() ? this.selectedCard() : null;
       const request: CreateBookingRequest = {
-        courtId: this.selectedCourt(),
+        courtId: this.selectedIds()[0],
         date: this.date(),
         slots: [{ start, end }],
         ...(paymentMethodId !== null && { paymentMethodId }),
@@ -319,6 +417,39 @@ export class BookingConfirmModalComponent implements OnInit {
         await this.modal.dismiss(null, 'taken');
       } else if (!this.failure()) {
         this.failure.set(this.bookings.error() ?? 'No se pudo crear la reserva.');
+      }
+    } finally {
+      done();
+    }
+  }
+
+  /** Several courts: booked one after the other; once any is booked the group result tells the rest. */
+  private async confirmGroup(): Promise<void> {
+    const done = this.pendingTasks.add();
+    try {
+      this.failure.set(null);
+      this.pickAnotherCard.set(false);
+      const { start, end } = this.slot();
+      const paymentMethodId = this.needsCard() ? this.selectedCard() : null;
+      const card = this.payments.methods().find((method) => method.id === paymentMethodId);
+      const group: BookingGroupRequest = {
+        courtIds: this.selectedIds(),
+        date: this.date(),
+        slots: [{ start, end }],
+        ...(paymentMethodId !== null && {
+          paymentMethodId,
+          charge: { amount: this.amount(), method: card ? { brand: card.brand, last4: card.last4 } : null },
+        }),
+      };
+      const outcome = await this.bookings.bookMany(group);
+      if (outcome.booked.length) {
+        void this.wallet.refreshBalance();
+        await this.modal.dismiss(outcome, 'group');
+      } else if (this.bookings.slotTaken()) {
+        await this.modal.dismiss(null, 'taken');
+      } else {
+        this.pickAnotherCard.set(outcome.paymentStatus === 'declined');
+        this.failure.set(outcome.error ?? this.bookings.error() ?? 'No se pudo crear la reserva.');
       }
     } finally {
       done();
