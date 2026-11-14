@@ -16,17 +16,18 @@ import {
   IonToolbar,
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
-import { alertCircleOutline, tennisballOutline } from 'ionicons/icons';
+import { alertCircleOutline } from 'ionicons/icons';
 
 import { AuthFacade } from '../../../core/auth/auth.facade';
 
-addIcons({ alertCircleOutline, tennisballOutline });
+addIcons({ alertCircleOutline });
 import { RegisterRequest } from '../../../shared/models';
+import { BrandMarkComponent } from '../../../shared/ui/brand-mark.component';
 
 /** Client self sign-up (always a CLIENT account), then logged in: page → AuthFacade (core) → AuthApi. */
 @Component({
   selector: 'app-register',
-  imports: [ReactiveFormsModule, IonHeader, IonToolbar, IonButtons, IonBackButton, IonTitle, IonContent, IonList, IonItem, IonInput, IonButton, IonText, IonIcon],
+  imports: [BrandMarkComponent, ReactiveFormsModule, IonHeader, IonToolbar, IonButtons, IonBackButton, IonTitle, IonContent, IonList, IonItem, IonInput, IonButton, IonText, IonIcon],
   template: `
     <ion-header>
       <ion-toolbar>
@@ -37,7 +38,7 @@ import { RegisterRequest } from '../../../shared/models';
     <ion-content class="ion-padding auth-content">
       <div class="auth-form">
         <div class="app-brand">
-          <span class="app-brand-badge"><ion-icon name="tennisball-outline" aria-hidden="true" /></span>
+          <span class="app-brand-badge"><app-brand-mark [size]="34" /></span>
           <p class="app-brand-name">Pádel <strong>Reservas</strong></p>
         </div>
       <form [formGroup]="form" (ngSubmit)="submit()">

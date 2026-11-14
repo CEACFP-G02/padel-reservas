@@ -28,6 +28,12 @@ describe('RegisterPage', () => {
     register = vi.fn<Register>().mockResolvedValue();
   });
 
+  it('shows the brand mark in the badge', () => {
+    const { element } = render();
+
+    expect(element.querySelector('.app-brand-badge app-brand-mark svg')?.getAttribute('width')).toBe('34');
+  });
+
   it('shows the Spanish registration form', () => {
     const { element } = render();
 

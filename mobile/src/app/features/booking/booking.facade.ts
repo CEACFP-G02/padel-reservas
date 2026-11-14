@@ -11,8 +11,7 @@ import {
   MyBookingsQuery,
   TimeRange,
 } from '../../shared/models';
-import { PaymentError, PaymentFailureKind } from '../../shared/payment/payment-error';
-import { PaymentCard, PaymentProgressService, PaymentResult } from '../../shared/payment/payment-progress.service';
+import { PaymentFailureKind } from '../../shared/payment/payment-error';
 import { BookingApi } from './booking.api';
 
 /** Spanish messages for the documented POST /bookings rejections (the API's own messages are in English). */
@@ -59,8 +58,6 @@ export interface BookingGroupRequest {
   date: IsoDate;
   slots: TimeRange[];
   paymentMethodId?: number;
-  /** Expected card charge of the whole group; when above 0 the sequence runs inside the bank progress. */
-  charge?: { amount: number; method: PaymentCard | null };
 }
 
 /** One court of a group: its booking, or why it was not booked. */
@@ -77,10 +74,12 @@ export interface BookingGroupOutcome {
   /** What was actually paid, summed from the bookings' `payment`. */
   creditsUsed: number;
   amountCharged: number;
-  /** How the bank progress ended; `null` when no money was due. */
-  paymentStatus: PaymentResult<unknown>['status'] | null;
   /** Why the group stopped, in Spanish; `null` when every court was booked. */
   error: string | null;
+  /** Kind of the failure that stopped the group (declined card, refused before charging, other); `null` if none. */
+  failureKind: PaymentFailureKind | null;
+  /** The failure that stopped the group was a slot taken meanwhile (409). */
+  slotTaken: boolean;
 }
 
 type Attempt = { booking: Booking } | { booking: null; status: number; message: string };
@@ -107,7 +106,6 @@ function cancelErrorOf(err: unknown): string {
 @Injectable({ providedIn: 'root' })
 export class BookingFacade {
   private readonly api = inject(BookingApi);
-  private readonly payment = inject(PaymentProgressService);
 
   private readonly _myBookings = signal<Booking[]>([]);
   private readonly _selected = signal<Booking | null>(null);
@@ -144,14 +142,17 @@ export class BookingFacade {
   /**
    * UC: Create booking on several courts at once: one booking per court, sent one after the other so the server
    * pays the first ones with the credits. Stops at the first failure and keeps the bookings already made (they are
-   * valid on their own). Money due goes through one bank progress for the whole group. Never rejects; after a
-   * failure `error`, `slotTaken` and `failureKind` describe it, as for createBooking.
+   * valid on their own). Never rejects; after a failure `error`, `slotTaken` and `failureKind` describe it, as for
+   * createBooking.
    */
   async bookMany(group: BookingGroupRequest): Promise<BookingGroupOutcome> {
     this._loading.set(true);
-    let results: CourtBookingResult[] = [];
-    const sequence = async (): Promise<CourtBookingResult[]> => {
-      results = group.courtIds.map((courtId) => ({ courtId, booking: null, reason: NOT_ATTEMPTED }));
+    const results: CourtBookingResult[] = group.courtIds.map((courtId) => ({
+      courtId,
+      booking: null,
+      reason: NOT_ATTEMPTED,
+    }));
+    try {
       for (const [i, courtId] of group.courtIds.entries()) {
         const attempt = await this.attempt({
           courtId,
@@ -159,54 +160,31 @@ export class BookingFacade {
           slots: group.slots,
           ...(group.paymentMethodId !== undefined && { paymentMethodId: group.paymentMethodId }),
         });
-        results[i] = attempt.booking
-          ? { courtId, booking: attempt.booking, reason: null }
-          : { courtId, booking: null, reason: reasonOf(attempt.status, attempt.message) };
         if (!attempt.booking) {
+          results[i] = { courtId, booking: null, reason: reasonOf(attempt.status, attempt.message) };
           break;
         }
+        results[i] = { courtId, booking: attempt.booking, reason: null };
       }
-      return results;
-    };
-    try {
-      let paymentStatus: BookingGroupOutcome['paymentStatus'] = null;
-      if (group.charge && group.charge.amount > 0) {
-        const result = await this.payment.run({ ...group.charge, action: () => this.paidSequence(sequence) });
-        paymentStatus = result.status;
-      } else {
-        await sequence();
-      }
-      return this.outcomeOf(results, paymentStatus);
+      return this.outcomeOf(results);
     } finally {
       this._loading.set(false);
     }
   }
 
-  /**
-   * The sequence as a bank-progress action: a failure before any booking is the payment's own failure (declined,
-   * rejected…), a failure after some bookings closes the progress by itself so the group result can tell the rest.
-   */
-  private async paidSequence(sequence: () => Promise<CourtBookingResult[]>): Promise<CourtBookingResult[]> {
-    const results = await sequence();
-    const failed = results.find((result) => !result.booking);
-    if (!failed) {
-      return results;
-    }
-    const message = this._error() ?? 'No se pudo crear la reserva.';
-    throw new PaymentError(results[0].booking ? 'rejected' : (this._failureKind() ?? 'failed'), message);
-  }
-
-  private outcomeOf(results: CourtBookingResult[], paymentStatus: BookingGroupOutcome['paymentStatus']): BookingGroupOutcome {
+  private outcomeOf(results: CourtBookingResult[]): BookingGroupOutcome {
     const booked = results.flatMap((result) => (result.booking ? [result.booking] : []));
     const sum = (pick: (booking: Booking) => number) =>
       Math.round(booked.reduce((acc, booking) => acc + pick(booking), 0) * 100) / 100;
+    const complete = booked.length === results.length;
     return {
       results,
       booked,
       creditsUsed: sum((booking) => booking.payment?.creditsUsed ?? 0),
       amountCharged: sum((booking) => booking.payment?.amountCharged ?? 0),
-      paymentStatus,
-      error: booked.length === results.length ? null : this._error(),
+      error: complete ? null : this._error(),
+      failureKind: complete ? null : this._failureKind(),
+      slotTaken: !complete && this._slotTaken(),
     };
   }
 

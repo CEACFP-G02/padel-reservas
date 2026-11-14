@@ -41,6 +41,15 @@ describe('CourtListPage', () => {
 
   const plain = (text: string) => text.replace(/\s/g, ' ');
 
+  it('uses the brand mark for each court and for the empty state', () => {
+    const { element, fixture } = render({ courts: [courtFixture()] });
+    expect(element.querySelector('.court-icon app-brand-mark')).not.toBeNull();
+
+    facade.courts.set([]);
+    fixture.detectChanges();
+    expect(element.querySelector('[data-testid="empty"] app-brand-mark')).not.toBeNull();
+  });
+
   it('loads the courts', () => {
     render();
     expect(facade.listCourts).toHaveBeenCalled();

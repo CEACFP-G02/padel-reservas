@@ -4,8 +4,6 @@ import { TestBed } from '@angular/core/testing';
 
 import { environment } from '../../../environments/environment';
 import { BookingStatus, CreateBookingRequest } from '../../shared/models';
-import { PaymentProgressService } from '../../shared/payment/payment-progress.service';
-import { fakePaymentProgress } from '../../testing/fake-payment-progress';
 import { bookingFixture, pageOf } from '../../testing/fixtures';
 import { BookingFacade } from './booking.facade';
 
@@ -13,13 +11,9 @@ describe('BookingFacade', () => {
   const request: CreateBookingRequest = { courtId: 3, date: '2026-06-08', slots: [{ start: '07:00', end: '08:00' }] };
   let facade: BookingFacade;
   let http: HttpTestingController;
-  let payment: ReturnType<typeof fakePaymentProgress>;
 
   beforeEach(() => {
-    payment = fakePaymentProgress();
-    TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: PaymentProgressService, useValue: payment }],
-    });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
     facade = TestBed.inject(BookingFacade);
     http = TestBed.inject(HttpTestingController);
   });
@@ -354,23 +348,8 @@ describe('BookingFacade', () => {
       expect(facade.loading()).toBe(false);
     });
 
-    it('with no money due there is no bank progress', async () => {
-      const pending = facade.bookMany({ courtIds: [1], date: '2026-06-08', slots, charge: { amount: 0, method: null } });
-      (await next()).flush(paid(1, 1, 0));
-
-      expect((await pending).paymentStatus).toBeNull();
-      expect(payment.run).not.toHaveBeenCalled();
-    });
-
-    it('money due: the whole sequence runs once inside the bank progress with the total, sending the card', async () => {
-      const visa = { brand: 'VISA', last4: '4242' };
-      const pending = facade.bookMany({
-        courtIds: [1, 3],
-        date: '2026-06-08',
-        slots,
-        paymentMethodId: 7,
-        charge: { amount: 14, method: visa },
-      });
+    it('sends the chosen card with every booking and sums what was charged', async () => {
+      const pending = facade.bookMany({ courtIds: [1, 3], date: '2026-06-08', slots, paymentMethodId: 7 });
 
       const first = await next();
       expect(first.request.body).toEqual({ courtId: 1, date: '2026-06-08', slots, paymentMethodId: 7 });
@@ -380,11 +359,10 @@ describe('BookingFacade', () => {
       second.flush(paid(3, 0, 14));
 
       const outcome = await pending;
-      expect(payment.run).toHaveBeenCalledTimes(1);
-      expect(payment.run).toHaveBeenCalledWith(expect.objectContaining({ amount: 14, method: visa }));
-      expect(outcome.paymentStatus).toBe('success');
       expect(outcome.creditsUsed).toBe(1);
       expect(outcome.amountCharged).toBe(14);
+      expect(outcome.failureKind).toBeNull();
+      expect(outcome.slotTaken).toBe(false);
     });
 
     it('stops at the first failure and keeps the bookings already made', async () => {
@@ -421,41 +399,38 @@ describe('BookingFacade', () => {
       expect((await pending).results[1].reason).toBe(reason);
     });
 
-    it('a first failure books nothing and leaves the single-booking state, like createBooking', async () => {
-      const pending = facade.bookMany({
-        courtIds: [1, 3],
-        date: '2026-06-08',
-        slots,
-        paymentMethodId: 7,
-        charge: { amount: 28, method: null },
-      });
+    it('a first failure books nothing and tells its kind, like createBooking', async () => {
+      const pending = facade.bookMany({ courtIds: [1, 3], date: '2026-06-08', slots, paymentMethodId: 7 });
       (await next()).flush({ status: 402, message: 'Payment declined' }, { status: 402, statusText: 'Payment Required' });
 
       const outcome = await pending;
       expect(outcome.booked).toEqual([]);
-      expect(outcome.paymentStatus).toBe('declined');
+      expect(outcome.failureKind).toBe('declined');
+      expect(outcome.slotTaken).toBe(false);
+      expect(outcome.error).toBe('Pago rechazado: la reserva no se ha hecho. Prueba con otra tarjeta.');
       expect(facade.failureKind()).toBe('declined');
-      expect(facade.error()).toBe('Pago rechazado: la reserva no se ha hecho. Prueba con otra tarjeta.');
       expect(http.match(url)).toHaveLength(0);
     });
 
-    it('a failure after some bookings closes the bank progress by itself: the group result says what happened', async () => {
-      const pending = facade.bookMany({
-        courtIds: [1, 3],
-        date: '2026-06-08',
-        slots,
-        paymentMethodId: 7,
-        charge: { amount: 28, method: null },
-      });
+    it('a slot taken on the first court is told apart', async () => {
+      const pending = facade.bookMany({ courtIds: [3], date: '2026-06-08', slots });
+      (await next()).flush({ status: 409, message: 'taken' }, { status: 409, statusText: 'Conflict' });
+
+      const outcome = await pending;
+      expect(outcome.slotTaken).toBe(true);
+      expect(outcome.failureKind).toBe('rejected');
+    });
+
+    it('a declined card after some bookings keeps them, with "Pago rechazado" for the rest', async () => {
+      const pending = facade.bookMany({ courtIds: [1, 3], date: '2026-06-08', slots, paymentMethodId: 7 });
       (await next()).flush(paid(1, 0, 14));
       (await next()).flush({ status: 402, message: 'Payment declined' }, { status: 402, statusText: 'Payment Required' });
 
       const outcome = await pending;
-      expect(payment.run).toHaveBeenCalledTimes(1);
-      expect(outcome.paymentStatus).toBe('rejected');
       expect(outcome.booked).toEqual([paid(1, 0, 14)]);
       expect(outcome.amountCharged).toBe(14);
       expect(outcome.results[1].reason).toBe('Pago rechazado');
+      expect(outcome.failureKind).toBe('declined');
     });
   });
 });

@@ -47,6 +47,11 @@ describe('CourtDetailPage', () => {
 
   const plain = (text: string) => text.replace(/\s/g, ' ');
 
+  it('uses the brand mark in the hero', () => {
+    const { element } = render();
+    expect(element.querySelector('.hero-icon app-brand-mark')).not.toBeNull();
+  });
+
   it('loads the court of the route id', () => {
     render();
     expect(facade.getCourt).toHaveBeenCalledWith(3);

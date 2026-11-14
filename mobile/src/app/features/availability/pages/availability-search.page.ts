@@ -3,9 +3,11 @@ import { Router, RouterLink } from '@angular/router';
 import {
   IonButton,
   IonButtons,
+  IonCheckbox,
   IonChip,
   IonContent,
   IonDatetime,
+  IonFooter,
   IonHeader,
   IonIcon,
   IonItem,
@@ -18,34 +20,43 @@ import {
   IonText,
   IonTitle,
   IonToolbar,
-  ModalController,
-  ToastController,
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
-import { alertCircleOutline, calendarClearOutline, calendarOutline, tennisballOutline, timeOutline } from 'ionicons/icons';
+import { alertCircleOutline, calendarClearOutline, calendarOutline, timeOutline } from 'ionicons/icons';
 
-import { Booking, IsoDate, SlotResponse } from '../../../shared/models';
-import { toIsoDate } from '../../../shared/util/date';
+import { IsoDate, SlotResponse } from '../../../shared/models';
+import { BrandMarkComponent } from '../../../shared/ui/brand-mark.component';
 import { EmptyStateComponent } from '../../../shared/ui/empty-state.component';
+import { toIsoDate } from '../../../shared/util/date';
 import { formatDay, formatPrice } from '../../../shared/util/format';
-import { BookingConfirmModalComponent } from '../../booking/components/booking-confirm.modal';
-import { BookingGroupResultModalComponent } from '../../booking/components/booking-group-result.modal';
-import { BookingFacade, BookingGroupOutcome } from '../../booking/booking.facade';
+import { BookingFacade } from '../../booking/booking.facade';
+import { groupPaymentLabel, groupSummaryLabel, planGroup } from '../../booking/booking-group';
+import { BookingProgressService } from '../../booking/progress/booking-progress.service';
+import { courtKind } from '../../court/court-schedule';
+import { CourtFacade } from '../../court/court.facade';
+import { PaymentMethodFacade } from '../../payment-method/payment-method.facade';
+import { WalletFacade } from '../../wallet/wallet.facade';
 import { AvailabilityFacade } from '../availability.facade';
 
-addIcons({ alertCircleOutline, calendarClearOutline, calendarOutline, tennisballOutline, timeOutline });
+addIcons({ alertCircleOutline, calendarClearOutline, calendarOutline, timeOutline });
 
-/** Headline screen: date + number of courts → free slots, or nearby days when the day is full; tap a slot to book. */
+/**
+ * Headline screen: date + number of courts → free slots, or nearby days when the day is full. Tapping a slot shows
+ * its free courts to check (one or more); the sticky bar sums them and opens the booking progress modal.
+ */
 @Component({
   selector: 'app-availability-search',
   imports: [
+    BrandMarkComponent,
     RouterLink,
     IonHeader,
     IonToolbar,
     IonTitle,
     IonButtons,
     IonButton,
+    IonCheckbox,
     IonContent,
+    IonFooter,
     IonList,
     IonItem,
     IonLabel,
@@ -83,7 +94,7 @@ addIcons({ alertCircleOutline, calendarClearOutline, calendarOutline, tennisball
 
       <ion-list lines="none" class="courts-picker">
         <ion-item>
-          <ion-icon slot="start" name="tennisball-outline" color="primary" aria-hidden="true" />
+          <app-brand-mark slot="start" class="picker-mark" [size]="24" />
           <ion-select label="Pistas a la vez" [value]="courts()" (ionChange)="courts.set($event.detail.value)">
             @for (n of courtOptions; track n) {
               <ion-select-option [value]="n">{{ n }}</ion-select-option>
@@ -110,7 +121,14 @@ addIcons({ alertCircleOutline, calendarClearOutline, calendarOutline, tennisball
           <h2 class="section-title">Turnos libres · {{ day(result.requestedDate) }}</h2>
           <ion-list class="cards slots" lines="none">
             @for (slot of result.slots; track slot.start) {
-              <ion-item button detail class="tap-card slot" data-testid="slot" (click)="book(result.requestedDate, slot)">
+              <ion-item
+                button
+                class="tap-card slot"
+                data-testid="slot"
+                [class.selected]="selected()?.slot === slot"
+                [attr.aria-expanded]="selected()?.slot === slot"
+                (click)="select(result.requestedDate, slot)"
+              >
                 <ion-icon slot="start" name="time-outline" class="slot-icon" aria-hidden="true" />
                 <ion-label>
                   <h2>{{ slot.start }} – {{ slot.end }}</h2>
@@ -118,6 +136,27 @@ addIcons({ alertCircleOutline, calendarClearOutline, calendarOutline, tennisball
                 </ion-label>
                 <ion-note slot="end" class="price">{{ price(slot.price) }}</ion-note>
               </ion-item>
+              @if (selected()?.slot === slot) {
+                <div class="court-picker" data-testid="court-picker">
+                  @for (row of courtRows(); track row.id) {
+                    <ion-item lines="none" data-testid="court-row">
+                      <ion-checkbox
+                        data-testid="court-option"
+                        labelPlacement="end"
+                        justify="start"
+                        [checked]="row.checked"
+                        (ionChange)="toggleCourt(row.id, $event.detail.checked)"
+                      >
+                        <span class="court-name">{{ row.name }}</span>
+                        @if (row.kind) {
+                          <span class="court-kind">{{ row.kind }}</span>
+                        }
+                      </ion-checkbox>
+                      <ion-note slot="end" class="court-price">{{ row.price }}</ion-note>
+                    </ion-item>
+                  }
+                </div>
+              }
             }
           </ion-list>
         } @else {
@@ -147,6 +186,18 @@ addIcons({ alertCircleOutline, calendarClearOutline, calendarOutline, tennisball
       }
       </div>
     </ion-content>
+
+    @if (selected()) {
+      <ion-footer class="checkout-bar">
+        <div class="checkout-summary">
+          <strong data-testid="group-summary">{{ summary() }}</strong>
+          <span data-testid="group-payment">{{ paymentLine() }}</span>
+        </div>
+        <ion-button expand="block" data-testid="checkout" [disabled]="!canBook()" (click)="checkout()">
+          {{ buttonLabel() }}
+        </ion-button>
+      </ion-footer>
+    }
   `,
   styles: `
     .search-card {
@@ -172,6 +223,10 @@ addIcons({ alertCircleOutline, calendarClearOutline, calendarOutline, tennisball
       --border-radius: var(--app-radius-sm);
       border-radius: var(--app-radius-sm);
     }
+    .picker-mark {
+      margin-inline-end: 16px;
+      color: var(--ion-color-primary);
+    }
     .slot-icon {
       margin-inline-end: var(--app-space-2);
       padding: 8px;
@@ -189,8 +244,10 @@ addIcons({ alertCircleOutline, calendarClearOutline, calendarOutline, tennisball
 export class AvailabilitySearchPage {
   protected readonly facade = inject(AvailabilityFacade);
   private readonly bookings = inject(BookingFacade);
-  private readonly modals = inject(ModalController);
-  private readonly toasts = inject(ToastController);
+  private readonly progress = inject(BookingProgressService);
+  private readonly wallet = inject(WalletFacade);
+  private readonly payments = inject(PaymentMethodFacade);
+  private readonly courtCatalogue = inject(CourtFacade);
   private readonly router = inject(Router);
 
   protected readonly today = toIsoDate(new Date());
@@ -198,13 +255,57 @@ export class AvailabilitySearchPage {
   protected readonly date = signal<IsoDate>(this.today);
   protected readonly courts = signal(1);
 
+  /** The slot being booked, with its date; `null` when none is open. */
+  protected readonly selected = signal<{ date: IsoDate; slot: SlotResponse } | null>(null);
+  /** Checked courts of the selected slot. */
+  private readonly checked = signal<number[]>([]);
+  /** Checked courts in the order shown, which is the order the bookings are sent. */
+  private readonly selectedIds = computed(() =>
+    (this.selected()?.slot.courtIds ?? []).filter((id) => this.checked().includes(id)),
+  );
+
   /** The API already clamps the window to today; never offer a past day regardless. */
   protected readonly upcomingDays = computed(() =>
     (this.facade.result()?.alternativeDays ?? []).filter((alt) => alt.date >= this.today),
   );
 
+  protected readonly courtRows = computed(() =>
+    (this.selected()?.slot.courtIds ?? []).map((id) => {
+      const court = this.courtCatalogue.courts().find((c) => c.id === id);
+      return {
+        id,
+        name: this.nameOf(id),
+        kind: court ? courtKind(court) : null,
+        price: formatPrice(this.priceOf(id)),
+        checked: this.checked().includes(id),
+      };
+    }),
+  );
+
+  /** The expected split of the checked courts with the last known balance (0 while unknown). */
+  private readonly plan = computed(() =>
+    planGroup(
+      this.selectedIds().map((courtId) => ({ courtId, price: this.priceOf(courtId) })),
+      1,
+      this.wallet.balance() ?? 0,
+    ),
+  );
+  protected readonly summary = computed(() => groupSummaryLabel(this.plan()));
+  protected readonly paymentLine = computed(() =>
+    this.wallet.balance() === null ? '' : groupPaymentLabel(this.plan()),
+  );
+  protected readonly buttonLabel = computed(() => {
+    const ids = this.selectedIds();
+    return ids.length > 1 ? `Reservar ${ids.length} pistas` : ids.length ? `Reservar ${this.nameOf(ids[0])}` : 'Reservar';
+  });
+  protected readonly canBook = computed(() => this.selectedIds().length > 0 && this.wallet.balance() !== null);
+
   protected readonly day = formatDay;
   protected readonly price = formatPrice;
+
+  constructor() {
+    void this.courtCatalogue.listCourts();
+  }
 
   protected courtsLabel(slot: SlotResponse): string {
     return `${slot.courtIds.length === 1 ? 'Pista' : 'Pistas'} ${slot.courtIds.join(', ')}`;
@@ -217,6 +318,7 @@ export class AvailabilitySearchPage {
   }
 
   protected search(): void {
+    this.selected.set(null);
     void this.facade.getAvailability({ date: this.date(), courts: this.courts() });
   }
 
@@ -225,42 +327,66 @@ export class AvailabilitySearchPage {
     this.search();
   }
 
-  /**
-   * Opens the confirm-and-book modal; afterwards the free slots are refreshed, since they have changed. Several
-   * courts booked at once end in the group result, which can lead to "Mis reservas".
-   */
-  protected async book(date: IsoDate, slot: SlotResponse): Promise<void> {
-    const modal = await this.modals.create({ component: BookingConfirmModalComponent, componentProps: { date, slot } });
-    await modal.present();
-    const { data, role } = await modal.onDidDismiss<Booking | BookingGroupOutcome>();
-    if (role === 'group' && data && 'results' in data) {
-      void this.facade.refresh();
-      await this.showGroupResult(date, slot, data);
+  /** Opens a slot's courts (a single free court comes checked), or closes it when tapped again. */
+  protected select(date: IsoDate, slot: SlotResponse): void {
+    if (this.selected()?.slot === slot) {
+      this.selected.set(null);
       return;
     }
-    if (role === 'booked' && data && !('results' in data)) {
-      await this.toast(`Reserva confirmada: ${data.courtName}, ${formatDay(date)} a las ${slot.start}`, 'success');
-    } else if (role === 'taken') {
-      await this.toast(this.bookings.error() ?? 'Ese turno ya no está libre. Vuelve a buscar.', 'danger');
-    } else {
-      return;
-    }
-    await this.facade.refresh();
+    this.selected.set({ date, slot });
+    this.checked.set(slot.courtIds.length === 1 ? [...slot.courtIds] : []);
+    void this.wallet.refreshBalance();
+    void this.payments.listMethods();
   }
 
-  private async showGroupResult(date: IsoDate, slot: SlotResponse, outcome: BookingGroupOutcome): Promise<void> {
-    const modal = await this.modals.create({
-      component: BookingGroupResultModalComponent,
-      componentProps: { date, slot, outcome },
+  protected toggleCourt(id: number, on: boolean): void {
+    this.checked.update((ids) => (on ? (ids.includes(id) ? ids : [...ids, id]) : ids.filter((other) => other !== id)));
+  }
+
+  /**
+   * Books the checked courts through the booking progress modal (one modal for confirm, booking, charging and the
+   * outcome). Afterwards the free slots are refreshed if anything changed.
+   */
+  protected async checkout(): Promise<void> {
+    const selection = this.selected();
+    if (!selection || !this.canBook()) {
+      return;
+    }
+    const { date, slot } = selection;
+    const courtIds = this.selectedIds();
+    const slots = [{ start: slot.start, end: slot.end }];
+    const plan = this.plan();
+    const methods = this.payments.methods();
+    const result = await this.progress.run({
+      date,
+      courts: courtIds.map((id) => ({ id, name: this.nameOf(id), slots, price: this.priceOf(id) * slots.length })),
+      payment: {
+        credits: plan.credits,
+        cardAmount: plan.amount,
+        method: methods.find((method) => method.default) ?? methods[0] ?? null,
+      },
+      methods,
+      action: (paymentMethodId) =>
+        this.bookings.bookMany({ courtIds, date, slots, ...(paymentMethodId !== null && { paymentMethodId }) }),
     });
-    await modal.present();
-    const { role } = await modal.onDidDismiss();
-    if (role === 'my-bookings') {
+    const changed = result.status === 'booked' || result.status === 'partial' || result.next === 'search';
+    if (!changed) {
+      return;
+    }
+    this.selected.set(null);
+    void this.wallet.refreshBalance();
+    void this.facade.refresh();
+    if (result.next === 'bookings') {
       await this.router.navigateByUrl('/tabs/bookings');
     }
   }
 
-  private async toast(message: string, color: 'success' | 'danger'): Promise<void> {
-    await (await this.toasts.create({ message, color, duration: 3000 })).present();
+  private nameOf(id: number): string {
+    return this.courtCatalogue.courts().find((court) => court.id === id)?.name ?? `Pista ${id}`;
+  }
+
+  /** The court's own slot price when its schedule is known, else the slot's (lowest) price. */
+  private priceOf(id: number): number {
+    return this.courtCatalogue.schedules()[id]?.price ?? this.selected()?.slot.price ?? 0;
   }
 }

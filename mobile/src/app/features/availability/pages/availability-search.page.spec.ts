@@ -1,14 +1,17 @@
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { ModalController, provideIonicAngular, ToastController } from '@ionic/angular';
+import { provideIonicAngular } from '@ionic/angular';
 
-import { AvailabilityQuery, AvailabilityResponse, SlotResponse } from '../../../shared/models';
+import { AvailabilityQuery, AvailabilityResponse, Court, PaymentMethod, Schedule, SlotResponse } from '../../../shared/models';
 import { toIsoDate } from '../../../shared/util/date';
-import { bookingFixture } from '../../../testing/fixtures';
-import { BookingConfirmModalComponent } from '../../booking/components/booking-confirm.modal';
-import { BookingGroupResultModalComponent } from '../../booking/components/booking-group-result.modal';
-import { BookingFacade, BookingGroupOutcome } from '../../booking/booking.facade';
+import { bookingFixture, courtFixture, scheduleFixture } from '../../../testing/fixtures';
+import { textOf } from '../../../testing/text';
+import { BookingFacade, BookingGroupOutcome, BookingGroupRequest } from '../../booking/booking.facade';
+import { BookingProgressRequest, BookingProgressResult, BookingProgressService } from '../../booking/progress/booking-progress.service';
+import { CourtFacade } from '../../court/court.facade';
+import { PaymentMethodFacade } from '../../payment-method/payment-method.facade';
+import { WalletFacade } from '../../wallet/wallet.facade';
 import { AvailabilityFacade } from '../availability.facade';
 import { AvailabilitySearchPage } from './availability-search.page';
 
@@ -19,6 +22,8 @@ describe('AvailabilitySearchPage', () => {
     d.setDate(d.getDate() + n);
     return toIsoDate(d);
   };
+  const visa: PaymentMethod = { id: 7, brand: 'VISA', last4: '4242', expiry: '2028-12', default: true };
+  const master: PaymentMethod = { id: 8, brand: 'MASTERCARD', last4: '4444', expiry: '2029-01', default: false };
 
   const result = signal<AvailabilityResponse | null>(null);
   const getAvailability = vi.fn<(query: AvailabilityQuery) => Promise<void>>().mockResolvedValue();
@@ -33,14 +38,17 @@ describe('AvailabilitySearchPage', () => {
     refresh,
   };
 
-  type Dismiss = { role?: string; data?: unknown };
-  let modalCreate: ReturnType<typeof vi.fn>;
-  let toastCreate: ReturnType<typeof vi.fn>;
-  let bookingError: ReturnType<typeof signal<string | null>>;
-
-  function modalDismissesWith(dismiss: Dismiss): void {
-    modalCreate.mockResolvedValue({ present: vi.fn(), onDidDismiss: vi.fn().mockResolvedValue(dismiss) });
-  }
+  type Run = (request: BookingProgressRequest) => Promise<BookingProgressResult>;
+  type BookMany = (group: BookingGroupRequest) => Promise<BookingGroupOutcome>;
+  let run: ReturnType<typeof vi.fn<Run>>;
+  let bookMany: ReturnType<typeof vi.fn<BookMany>>;
+  let balance: ReturnType<typeof signal<number | null>>;
+  let refreshBalance: ReturnType<typeof vi.fn>;
+  let methods: ReturnType<typeof signal<PaymentMethod[]>>;
+  let listMethods: ReturnType<typeof vi.fn>;
+  let courts: ReturnType<typeof signal<Court[]>>;
+  let schedules: ReturnType<typeof signal<Record<number, Schedule>>>;
+  let listCourts: ReturnType<typeof vi.fn>;
 
   function slot(courtIds: number[], start = '07:00', end = '08:00'): SlotResponse {
     return { start, end, courtsFree: courtIds.length, courtIds, price: 16 };
@@ -53,9 +61,11 @@ describe('AvailabilitySearchPage', () => {
         provideRouter([]),
         provideIonicAngular(),
         { provide: AvailabilityFacade, useValue: facade },
-        { provide: BookingFacade, useValue: { error: bookingError } },
-        { provide: ModalController, useValue: { create: modalCreate } },
-        { provide: ToastController, useValue: { create: toastCreate } },
+        { provide: BookingFacade, useValue: { bookMany } },
+        { provide: BookingProgressService, useValue: { run } },
+        { provide: WalletFacade, useValue: { balance, refreshBalance } },
+        { provide: PaymentMethodFacade, useValue: { methods, listMethods } },
+        { provide: CourtFacade, useValue: { courts, schedules, listCourts } },
       ],
     });
     const fixture = TestBed.createComponent(AvailabilitySearchPage);
@@ -69,9 +79,15 @@ describe('AvailabilitySearchPage', () => {
     result.set(null);
     getAvailability.mockClear();
     refresh.mockClear();
-    modalCreate = vi.fn();
-    toastCreate = vi.fn().mockResolvedValue({ present: vi.fn() });
-    bookingError = signal<string | null>(null);
+    run = vi.fn<Run>().mockResolvedValue({ status: 'cancelled', outcome: null, next: null });
+    bookMany = vi.fn<BookMany>();
+    balance = signal<number | null>(3);
+    refreshBalance = vi.fn().mockResolvedValue(undefined);
+    methods = signal<PaymentMethod[]>([visa, master]);
+    listMethods = vi.fn().mockResolvedValue(undefined);
+    courts = signal<Court[]>([]);
+    schedules = signal<Record<number, Schedule>>({});
+    listCourts = vi.fn().mockResolvedValue(undefined);
   });
 
   describe('search', () => {
@@ -169,112 +185,209 @@ describe('AvailabilitySearchPage', () => {
     });
   });
 
-  describe('booking a slot', () => {
-    it('tapping a slot opens the confirmation modal for that date and slot', async () => {
-      modalDismissesWith({ role: 'cancel' });
+  describe('choosing courts and booking', () => {
+    const plain = (s: string) => s.replace(/\s/g, ' ');
+
+    /** Renders a result with `slots` and taps the first one. */
+    function withSlot(...slots: SlotResponse[]) {
       const fixture = render();
-      result.set({ requestedDate: '2026-06-08', courtsRequested: 1, available: true, slots: [slot([3])], alternativeDays: [] });
+      result.set({ requestedDate: '2026-06-08', courtsRequested: 1, available: true, slots, alternativeDays: [] });
       fixture.detectChanges();
+      (fixture.nativeElement.querySelector('[data-testid="slot"]') as HTMLElement).click();
+      fixture.detectChanges();
+      const q = (id: string) => fixture.nativeElement.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+      const check = (index: number, checked = true) => {
+        fixture.nativeElement
+          .querySelectorAll('[data-testid="court-option"]')
+          [index].dispatchEvent(new CustomEvent('ionChange', { detail: { checked } }));
+        fixture.detectChanges();
+      };
+      const checkout = async () => {
+        q('checkout')?.click();
+        await fixture.whenStable();
+      };
+      return { fixture, q, check, checkout };
+    }
+
+    beforeEach(() => {
+      courts.set([
+        courtFixture({ id: 1, name: 'PC-01', indoor: true }),
+        courtFixture({ id: 3, name: 'PE-03', indoor: false }),
+      ]);
+      schedules.set({ 1: scheduleFixture({ price: 14 }), 3: scheduleFixture({ price: 14 }) });
+    });
+
+    it('loads the courts, the balance and the cards', () => {
+      withSlot(slot([1, 3]));
+
+      expect(listCourts).toHaveBeenCalled();
+      expect(refreshBalance).toHaveBeenCalled();
+      expect(listMethods).toHaveBeenCalled();
+    });
+
+    it('tapping a slot shows its free courts as checkboxes with name, kind and price, all unchecked', () => {
+      const { fixture, q } = withSlot(slot([1, 3]));
+      const rows = [...fixture.nativeElement.querySelectorAll('[data-testid="court-row"]')].map((r) => plain(textOf(r)));
+
+      expect(rows).toEqual(['PC-01 Cristal · Cubierta 14,00 €', 'PE-03 Cristal · Exterior 14,00 €']);
+      expect((q('checkout') as HTMLButtonElement).disabled).toBe(true);
+      expect(textOf(q('checkout'))).toBe('Reservar');
+      expect(textOf(q('group-summary'))).toBe('Elige una o más pistas');
+    });
+
+    it('tapping the slot again closes it', () => {
+      const { fixture, q } = withSlot(slot([1, 3]));
 
       (fixture.nativeElement.querySelector('[data-testid="slot"]') as HTMLElement).click();
-      await fixture.whenStable();
+      fixture.detectChanges();
 
-      expect(modalCreate).toHaveBeenCalledWith(
-        expect.objectContaining({ component: BookingConfirmModalComponent, componentProps: { date: '2026-06-08', slot: slot([3]) } }),
+      expect(q('court-picker')).toBeNull();
+      expect(q('checkout')).toBeNull();
+    });
+
+    it('a slot with a single free court starts with it checked', () => {
+      const { q } = withSlot(slot([3]));
+
+      expect((q('checkout') as HTMLButtonElement).disabled).toBe(false);
+      expect(textOf(q('checkout'))).toBe('Reservar PE-03');
+    });
+
+    it('the sticky bar sums the checked courts and names how many', () => {
+      balance.set(0);
+      const { q, check } = withSlot(slot([1, 3]));
+      check(0);
+      check(1);
+
+      expect(plain(textOf(q('group-summary')))).toBe('2 pistas · 1 turno · 28,00 €');
+      expect(plain(textOf(q('group-payment')))).toBe('28,00 € con tarjeta');
+      expect(textOf(q('checkout'))).toBe('Reservar 2 pistas');
+
+      check(0, false);
+      expect(plain(textOf(q('group-summary')))).toBe('1 pista · 1 turno · 14,00 €');
+      expect(textOf(q('checkout'))).toBe('Reservar PE-03');
+    });
+
+    it.each([
+      [2, 'Se usarán 2 créditos'],
+      [1, '1 crédito + 14,00 € con tarjeta'],
+    ])('with a balance of %s the bar reads "%s"', (credits, line) => {
+      balance.set(credits);
+      const { q, check } = withSlot(slot([1, 3]));
+      check(0);
+      check(1);
+
+      expect(plain(textOf(q('group-payment')))).toBe(line);
+    });
+
+    it('cannot book until the balance is known', () => {
+      balance.set(null);
+      const { q } = withSlot(slot([3]));
+
+      expect((q('checkout') as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('opens the booking progress with the courts in the order shown, the date and the expected split', async () => {
+      balance.set(1);
+      const { check, checkout } = withSlot(slot([1, 3]));
+      check(1);
+      check(0);
+
+      await checkout();
+
+      expect(run).toHaveBeenCalledWith(
+        expect.objectContaining({
+          date: '2026-06-08',
+          courts: [
+            { id: 1, name: 'PC-01', slots: [{ start: '07:00', end: '08:00' }], price: 14 },
+            { id: 3, name: 'PE-03', slots: [{ start: '07:00', end: '08:00' }], price: 14 },
+          ],
+          payment: { credits: 1, cardAmount: 14, method: visa },
+          methods: [visa, master],
+        }),
       );
     });
 
-    it('confirms a successful booking and refreshes the free slots', async () => {
-      modalDismissesWith({ role: 'booked', data: bookingFixture() });
-      const page = render().componentInstance;
+    it('the progress action books every court with bookMany, with the card only when money is due', async () => {
+      const { check, checkout } = withSlot(slot([1, 3]));
+      check(0);
+      check(1);
+      await checkout();
+      const { action } = run.mock.calls[0][0];
 
-      await page['book']('2026-06-08', slot([3]));
-
-      expect(toastCreate).toHaveBeenCalledWith(
-        expect.objectContaining({ message: 'Reserva confirmada: Court 3, lunes, 8 de junio a las 07:00', color: 'success' }),
-      );
-      expect(refresh).toHaveBeenCalled();
+      await action(null);
+      expect(bookMany).toHaveBeenLastCalledWith({ courtIds: [1, 3], date: '2026-06-08', slots: [{ start: '07:00', end: '08:00' }] });
+      await action(8);
+      expect(bookMany).toHaveBeenLastCalledWith(expect.objectContaining({ courtIds: [1, 3], paymentMethodId: 8 }));
     });
 
-    it('shows the conflict and refreshes the results when the slot was just taken (409)', async () => {
-      bookingError.set('Ese turno ya no está libre en esa pista. Vuelve a buscar.');
-      modalDismissesWith({ role: 'taken' });
-      const page = render().componentInstance;
+    it('a single court goes through the same progress', async () => {
+      const { checkout } = withSlot(slot([3]));
 
-      await page['book']('2026-06-08', slot([3]));
+      await checkout();
 
-      expect(toastCreate).toHaveBeenCalledWith(
-        expect.objectContaining({ message: 'Ese turno ya no está libre en esa pista. Vuelve a buscar.', color: 'danger' }),
-      );
-      expect(refresh).toHaveBeenCalled();
+      expect(run).toHaveBeenCalledWith(expect.objectContaining({ courts: [expect.objectContaining({ id: 3 })] }));
     });
 
-    it('does nothing when the modal is cancelled', async () => {
-      modalDismissesWith({ role: 'cancel' });
-      const page = render().componentInstance;
+    it('cancelled: nothing changes', async () => {
+      const { q, checkout } = withSlot(slot([3]));
 
-      await page['book']('2026-06-08', slot([3]));
+      await checkout();
 
-      expect(toastCreate).not.toHaveBeenCalled();
       expect(refresh).not.toHaveBeenCalled();
+      expect(q('court-picker')).not.toBeNull();
     });
-      describe('several courts', () => {
-      const outcome: BookingGroupOutcome = {
-        results: [
-          { courtId: 1, booking: bookingFixture({ courtId: 1 }), reason: null },
-          { courtId: 3, booking: null, reason: 'Pista ocupada' },
-        ],
-        booked: [bookingFixture({ courtId: 1 })],
+
+    it('Aceptar after booking: refreshes the slots and the balance and goes to Mis reservas', async () => {
+      const booked: BookingGroupOutcome = {
+        results: [{ courtId: 3, booking: bookingFixture(), reason: null }],
+        booked: [bookingFixture()],
         creditsUsed: 1,
         amountCharged: 0,
-        paymentStatus: null,
-        error: 'Ese turno ya no está libre en esa pista. Vuelve a buscar.',
+        error: null,
+        failureKind: null,
+        slotTaken: false,
       };
+      run.mockResolvedValue({ status: 'booked', outcome: booked, next: 'bookings' });
+      const { q, checkout } = withSlot(slot([3]));
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      refreshBalance.mockClear();
 
-      /** The confirm modal closes with the group outcome, then the result modal closes with `resultRole`. */
-      function groupThen(resultRole: string) {
-        const confirm = { present: vi.fn(), onDidDismiss: vi.fn().mockResolvedValue({ role: 'group', data: outcome }) };
-        const resultModal = { present: vi.fn(), onDidDismiss: vi.fn().mockResolvedValue({ role: resultRole }) };
-        modalCreate.mockResolvedValueOnce(confirm).mockResolvedValueOnce(resultModal);
-        return resultModal;
-      }
+      await checkout();
 
-      it('shows the group result, without a toast, and refreshes the free slots', async () => {
-        const resultModal = groupThen('close');
-        const page = render().componentInstance;
+      expect(refresh).toHaveBeenCalled();
+      expect(refreshBalance).toHaveBeenCalled();
+      expect(navigate).toHaveBeenCalledWith('/tabs/bookings');
+      expect(q('court-picker')).toBeNull();
+    });
 
-        await page['book']('2026-06-08', slot([1, 3]));
+    it('a partial result closed with Cerrar refreshes the slots and stays', async () => {
+      run.mockResolvedValue({ status: 'partial', outcome: null, next: null });
+      const { checkout } = withSlot(slot([3]));
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
 
-        expect(modalCreate).toHaveBeenLastCalledWith(
-          expect.objectContaining({
-            component: BookingGroupResultModalComponent,
-            componentProps: { date: '2026-06-08', slot: slot([1, 3]), outcome },
-          }),
-        );
-        expect(resultModal.present).toHaveBeenCalled();
-        expect(toastCreate).not.toHaveBeenCalled();
-        expect(refresh).toHaveBeenCalled();
-      });
+      await checkout();
 
-      it('"Ver mis reservas" goes to Mis reservas', async () => {
-        groupThen('my-bookings');
-        const fixture = render();
-        const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      expect(refresh).toHaveBeenCalled();
+      expect(navigate).not.toHaveBeenCalled();
+    });
 
-        await fixture.componentInstance['book']('2026-06-08', slot([1, 3]));
+    it('"Volver a buscar" repeats the search', async () => {
+      run.mockResolvedValue({ status: 'failed', outcome: null, next: 'search' });
+      const { checkout } = withSlot(slot([3]));
 
-        expect(navigate).toHaveBeenCalledWith('/tabs/bookings');
-      });
+      await checkout();
 
-      it('"Cerrar" stays on the search', async () => {
-        groupThen('close');
-        const fixture = render();
-        const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      expect(refresh).toHaveBeenCalled();
+    });
 
-        await fixture.componentInstance['book']('2026-06-08', slot([1, 3]));
+    it('a failure closed with Cerrar keeps the choice to try again', async () => {
+      run.mockResolvedValue({ status: 'failed', outcome: null, next: null });
+      const { q, checkout } = withSlot(slot([3]));
 
-        expect(navigate).not.toHaveBeenCalled();
-      });
+      await checkout();
+
+      expect(refresh).not.toHaveBeenCalled();
+      expect(q('court-picker')).not.toBeNull();
     });
   });
 });

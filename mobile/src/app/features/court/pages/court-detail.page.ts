@@ -13,17 +13,18 @@ import {
   IonToolbar,
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
-import { alertCircleOutline, searchOutline, tennisballOutline, timeOutline } from 'ionicons/icons';
+import { alertCircleOutline, searchOutline, timeOutline } from 'ionicons/icons';
 
 import { courtKind, priceTag, weeklyHours } from '../court-schedule';
 import { CourtFacade } from '../court.facade';
+import { BrandMarkComponent } from '../../../shared/ui/brand-mark.component';
 
-addIcons({ alertCircleOutline, searchOutline, tennisballOutline, timeOutline });
+addIcons({ alertCircleOutline, searchOutline, timeOutline });
 
 /** CLIENT: one court — kind, price per slot and weekly opening hours. */
 @Component({
   selector: 'app-court-detail',
-  imports: [
+  imports: [BrandMarkComponent, 
     RouterLink,
     IonHeader,
     IonToolbar,
@@ -47,7 +48,7 @@ addIcons({ alertCircleOutline, searchOutline, tennisballOutline, timeOutline });
       <div class="page">
         @if (facade.selected(); as court) {
           <section class="hero">
-            <span class="hero-icon"><ion-icon name="tennisball-outline" aria-hidden="true" /></span>
+            <span class="hero-icon"><app-brand-mark [size]="26" /></span>
             <div>
               <h1 data-testid="name">{{ court.name }}</h1>
               <p data-testid="kind">{{ kind(court) }}</p>
@@ -75,7 +76,7 @@ addIcons({ alertCircleOutline, searchOutline, tennisballOutline, timeOutline });
           </ion-button>
         } @else if (facade.notFound()) {
           <div class="not-found" data-testid="not-found">
-            <ion-icon name="tennisball-outline" aria-hidden="true" />
+            <app-brand-mark class="not-found-mark" [size]="40" />
             <h1>Pista no encontrada</h1>
             <p>Puede que ya no esté disponible.</p>
             <ion-button fill="outline" routerLink="/tabs/availability/courts">Ver todas las pistas</ion-button>
@@ -172,8 +173,7 @@ addIcons({ alertCircleOutline, searchOutline, tennisballOutline, timeOutline });
       padding: var(--app-space-4) 0;
       text-align: center;
     }
-    .not-found ion-icon {
-      font-size: 40px;
+    .not-found-mark {
       color: var(--app-muted);
     }
     .not-found h1,

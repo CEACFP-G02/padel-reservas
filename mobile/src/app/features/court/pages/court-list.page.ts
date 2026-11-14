@@ -19,18 +19,19 @@ import {
   RefresherCustomEvent,
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
-import { alertCircleOutline, tennisballOutline } from 'ionicons/icons';
+import { alertCircleOutline } from 'ionicons/icons';
 
 import { EmptyStateComponent } from '../../../shared/ui/empty-state.component';
 import { courtKind, priceTag } from '../court-schedule';
 import { CourtFacade } from '../court.facade';
+import { BrandMarkComponent } from '../../../shared/ui/brand-mark.component';
 
-addIcons({ alertCircleOutline, tennisballOutline });
+addIcons({ alertCircleOutline });
 
 /** CLIENT catalogue: the active courts, their kind and price per slot. */
 @Component({
   selector: 'app-court-list',
-  imports: [
+  imports: [BrandMarkComponent, 
     RouterLink,
     IonHeader,
     IonToolbar,
@@ -71,7 +72,7 @@ addIcons({ alertCircleOutline, tennisballOutline });
         <ion-list class="cards" lines="none">
           @for (court of facade.courts(); track court.id) {
             <ion-item class="tap-card" data-testid="court" [routerLink]="[court.id]" detail>
-              <span slot="start" class="court-icon"><ion-icon name="tennisball-outline" aria-hidden="true" /></span>
+              <span slot="start" class="court-icon"><app-brand-mark [size]="20" /></span>
               <ion-label>
                 <h2>{{ court.name }}</h2>
                 <p>{{ kind(court) }}</p>
@@ -89,7 +90,7 @@ addIcons({ alertCircleOutline, tennisballOutline });
                 </div>
               }
             } @else if (!facade.error()) {
-              <app-empty-state data-testid="empty" icon="tennisball-outline" message="No hay pistas disponibles." />
+              <app-empty-state data-testid="empty" icon="brand" message="No hay pistas disponibles." />
             }
           }
         </ion-list>
