@@ -30,6 +30,14 @@ describe('LoginPage', () => {
 
   const submitButton = (element: HTMLElement) => element.querySelector('button[type="submit"]') as HTMLButtonElement;
 
+  it('shows the brand mark in the badge above "Pádel Reservas"', async () => {
+    const { element } = await render();
+
+    expect(element.querySelector('.brand .badge app-brand-mark svg')?.getAttribute('width')).toBe('32');
+    expect(element.querySelector('.brand mat-icon')).toBeNull();
+    expect(element.querySelector('.wordmark')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Pádel Reservas');
+  });
+
   it('shows the Spanish login form', async () => {
     const { element } = await render();
 

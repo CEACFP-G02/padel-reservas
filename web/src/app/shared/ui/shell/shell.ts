@@ -14,6 +14,7 @@ import { AuthFacade } from '../../../core/auth/auth.facade';
 import { provideSpanishPaginator } from '../../../core/locale/spanish-paginator-intl';
 import { provideDialogDefaults } from '../dialog/dialog-defaults';
 import { navItems } from '../nav-list/nav-items';
+import { BrandMarkComponent } from '../brand-mark/brand-mark';
 import { NavList } from '../nav-list/nav-list';
 
 /** Authenticated layout: top bar with wordmark and user menu, side navigation, routed content. */
@@ -30,6 +31,7 @@ import { NavList } from '../nav-list/nav-list';
     RouterLink,
     RouterOutlet,
     NavList,
+    BrandMarkComponent,
   ],
   template: `
     <mat-toolbar class="topbar">
@@ -37,7 +39,7 @@ import { NavList } from '../nav-list/nav-list';
         <mat-icon>menu</mat-icon>
       </button>
       <a class="wordmark" routerLink="/dashboard" aria-label="Pádel Reservas">
-        <span class="wordmark-badge"><mat-icon>sports_tennis</mat-icon></span>
+        <span class="wordmark-badge"><app-brand-mark [size]="20" /></span>
         <span class="wordmark-text">Pádel <strong>Reservas</strong></span>
       </a>
       <span class="spacer"></span>

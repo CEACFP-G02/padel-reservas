@@ -41,6 +41,15 @@ describe('Shell', () => {
     return harness.fixture.nativeElement as HTMLElement;
   }
 
+  it('shows the brand mark in the top bar wordmark', async () => {
+    const element = await renderInShell();
+    const wordmark = element.querySelector('.wordmark');
+
+    expect(wordmark?.querySelector('.wordmark-badge app-brand-mark svg')).not.toBeNull();
+    expect(wordmark?.querySelector('mat-icon')).toBeNull();
+    expect(wordmark?.getAttribute('aria-label')).toBe('Pádel Reservas');
+  });
+
   it('shows every paginator of its pages in Spanish', async () => {
     const element = await renderInShell();
     const paginator = element.querySelector('mat-paginator');

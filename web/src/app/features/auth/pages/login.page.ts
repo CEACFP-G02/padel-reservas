@@ -3,11 +3,11 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { Router } from '@angular/router';
 
 import { AuthFacade } from '../../../core/auth/auth.facade';
+import { BrandMarkComponent } from '../../../shared/ui/brand-mark/brand-mark';
 
 /** Public login page for the OWNER: page → AuthFacade (core) → AuthApi. */
 @Component({
@@ -18,12 +18,12 @@ import { AuthFacade } from '../../../core/auth/auth.facade';
     MatFormFieldModule,
     MatInputModule,
     MatButtonModule,
-    MatIconModule,
+    BrandMarkComponent,
   ],
   template: `
     <mat-card class="login" appearance="outlined">
       <div class="brand">
-        <span class="badge"><mat-icon>sports_tennis</mat-icon></span>
+        <span class="badge"><app-brand-mark [size]="32" /></span>
         <span class="wordmark">Pádel <strong>Reservas</strong></span>
       </div>
       <mat-card-header><mat-card-title>Padel Admin</mat-card-title></mat-card-header>
@@ -105,11 +105,6 @@ import { AuthFacade } from '../../../core/auth/auth.facade';
       background: var(--mat-sys-primary);
       color: var(--mat-sys-on-primary);
       box-shadow: inset 0 -4px 0 var(--app-accent);
-    }
-    .badge mat-icon {
-      width: 32px;
-      height: 32px;
-      font-size: 32px;
     }
     .wordmark {
       font: var(--mat-sys-headline-small);
