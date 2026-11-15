@@ -4,3 +4,6 @@
 deploy/config.sh
 mobile/android/key.properties
 *.keystore
+
+# Screenshot credentials
+scripts/screenshots/.env

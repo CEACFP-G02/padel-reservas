@@ -1,0 +1,13 @@
+appId: com.g02.padelreservas
+---
+- runFlow:
+    file: _search.yaml
+    env:
+      DAY_LABEL: ${FULL_DAY_LABEL}
+      MONTHS_AHEAD: ${FULL_MONTHS_AHEAD}
+      COURTS: ${FULL_COURTS}
+- scrollUntilVisible:
+    element: "Días cercanos con hueco"
+    centerElement: true
+- waitForAnimationToEnd
+- takeScreenshot: CAP-11-dias-cercanos

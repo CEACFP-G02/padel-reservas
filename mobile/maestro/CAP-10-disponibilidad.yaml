@@ -1,0 +1,13 @@
+appId: com.g02.padelreservas
+---
+- runFlow:
+    file: _search.yaml
+    env:
+      DAY_LABEL: ${SEARCH_DAY_LABEL}
+      MONTHS_AHEAD: ${SEARCH_MONTHS_AHEAD}
+      COURTS: "1"
+- scrollUntilVisible:
+    element: "Turnos libres.*"
+    centerElement: true
+- waitForAnimationToEnd
+- takeScreenshot: CAP-10-disponibilidad

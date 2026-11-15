@@ -1,0 +1,8 @@
+appId: com.g02.padelreservas
+---
+- tapOn: "Monedero"
+- extendedWaitUntil:
+    visible: ".*reservas.*/ reserva.*"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: CAP-14-monedero

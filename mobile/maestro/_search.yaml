@@ -1,0 +1,25 @@
+# Subflow: on the Reservar tab, picks the date and the number of courts (COURTS) and taps "Buscar".
+appId: com.g02.padelreservas
+---
+- tapOn: "Reservar"
+- extendedWaitUntil:
+    visible: "Buscar"
+    timeout: 15000
+# A previous search may have left the results scrolled into view.
+- scrollUntilVisible:
+    element: "Next month"
+    direction: UP
+# Back to the current month, where today's cell is labelled "Today, ...".
+- repeat:
+    times: 3
+    while:
+      notVisible: "Today, .*"
+    commands:
+      - tapOn: "Previous month"
+      - waitForAnimationToEnd
+- runFlow: _pick-date.yaml
+- tapOn: "Pistas a la vez"
+- tapOn: "${COURTS}"
+- tapOn: "OK"
+- tapOn: "Buscar"
+- waitForAnimationToEnd

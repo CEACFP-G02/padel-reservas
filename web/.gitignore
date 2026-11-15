@@ -42,3 +42,7 @@ __screenshots__/
 # System files
 .DS_Store
 Thumbs.db
+
+# Screenshot tooling (Playwright)
+/e2e-screenshots/.auth/
+/e2e-screenshots/test-results/
