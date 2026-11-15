@@ -2,10 +2,12 @@ import { BreakpointObserver, Breakpoints } from '@angular/cdk/layout';
 import { Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatSidenavModule } from '@angular/material/sidenav';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
@@ -16,6 +18,7 @@ import { provideDialogDefaults } from '../dialog/dialog-defaults';
 import { navItems } from '../nav-list/nav-items';
 import { BrandMarkComponent } from '../brand-mark/brand-mark';
 import { NavList } from '../nav-list/nav-list';
+import { ProfileDialog } from './profile.dialog';
 
 /** Authenticated layout: top bar with wordmark and user menu, side navigation, routed content. */
 @Component({
@@ -66,6 +69,10 @@ import { NavList } from '../nav-list/nav-list';
           <span>{{ userEmail() }}</span>
         </div>
         <mat-divider />
+        <button mat-menu-item data-testid="profile" (click)="openProfile()">
+          <mat-icon>person</mat-icon>
+          <span>Mi perfil</span>
+        </button>
         <button mat-menu-item (click)="auth.logout()">
           <mat-icon>logout</mat-icon>
           <span>Cerrar sesión</span>
@@ -184,6 +191,8 @@ import { NavList } from '../nav-list/nav-list';
 export class Shell {
   protected readonly auth = inject(AuthFacade);
   private readonly router = inject(Router);
+  private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
 
   private readonly url = toSignal(
     this.router.events.pipe(
@@ -202,4 +211,16 @@ export class Shell {
       .pipe(map((result) => result.matches)),
     { initialValue: false },
   );
+
+  /** The facade makes the saved user the current one, so the top bar shows the new name at once. */
+  protected openProfile(): void {
+    this.dialog
+      .open(ProfileDialog)
+      .afterClosed()
+      .subscribe((saved) => {
+        if (saved) {
+          this.snackBar.open('Perfil actualizado', 'OK', { duration: 4000 });
+        }
+      });
+  }
 }

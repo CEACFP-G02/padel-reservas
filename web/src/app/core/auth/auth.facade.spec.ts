@@ -5,7 +5,7 @@ import { Router, provideRouter } from '@angular/router';
 
 import { Role, User } from '../../shared/models';
 import { API } from '../../testing/http';
-import { AuthFacade } from './auth.facade';
+import { AuthFacade, ProfileError } from './auth.facade';
 import { readTokens, writeTokens } from './token-storage';
 
 /** Unsigned JWT with the given payload (the client only decodes it). */
@@ -176,5 +176,78 @@ describe('AuthFacade', () => {
     expect(auth.role()).toBeNull();
     expect(readTokens()).toBeNull();
     expect(router.navigate).toHaveBeenCalledWith(['/login']);
+  });
+
+  describe('updateProfile', () => {
+    const me = { ...owner, name: 'Dueño', phone: '600000000' };
+
+    async function signedIn(): Promise<AuthFacade> {
+      const auth = create();
+      const loading = auth.loadCurrentUser();
+      http.expectOne(`${API}/auth/me`).flush(me);
+      await loading;
+      return auth;
+    }
+
+    it('sends only the changed fields, trimmed, and updates the current user', async () => {
+      const auth = await signedIn();
+
+      const saving = auth.updateProfile({ name: '  Dueño Pistas ', phone: '600000000' });
+      const req = http.expectOne(`${API}/auth/me`);
+      expect(req.request.method).toBe('PATCH');
+      expect(req.request.body).toEqual({ name: 'Dueño Pistas' });
+      req.flush({ ...me, name: 'Dueño Pistas' });
+
+      await expect(saving).resolves.toEqual({ ...me, name: 'Dueño Pistas' });
+      expect(auth.currentUser()?.name).toBe('Dueño Pistas');
+    });
+
+    it('sends null to clear the phone', async () => {
+      const auth = await signedIn();
+
+      const saving = auth.updateProfile({ name: 'Dueño', phone: ' ' });
+      const req = http.expectOne(`${API}/auth/me`);
+      expect(req.request.body).toEqual({ phone: null });
+      req.flush({ ...me, phone: null });
+      await saving;
+
+      expect(auth.currentUser()?.phone).toBeNull();
+    });
+
+    it('sends nothing when nothing changed', async () => {
+      const auth = await signedIn();
+
+      await expect(auth.updateProfile({ name: 'Dueño', phone: '600000000' })).resolves.toEqual(me);
+      http.expectNone(`${API}/auth/me`);
+    });
+
+    it('rejects a 400 with the Spanish message of each wrong field', async () => {
+      const auth = await signedIn();
+
+      const saving = auth.updateProfile({ name: 'Do', phone: '612' });
+      http.expectOne(`${API}/auth/me`).flush(
+        { status: 400, message: 'Validation failed', fieldErrors: { name: 'size', phone: 'pattern' } },
+        { status: 400, statusText: 'Bad Request' },
+      );
+      const error = await saving.catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(ProfileError);
+      expect((error as ProfileError).fieldErrors).toEqual({
+        name: 'El nombre debe tener entre 2 y 80 caracteres.',
+        phone: 'Teléfono no válido. Ej.: 600111222 o +34600111222.',
+      });
+      expect(auth.currentUser()).toEqual(me);
+    });
+
+    it('rejects any other failure with a general message', async () => {
+      const auth = await signedIn();
+
+      const saving = auth.updateProfile({ name: 'Dueño Pistas', phone: '600000000' });
+      http.expectOne(`${API}/auth/me`).flush(null, { status: 500, statusText: 'Error' });
+      const error = (await saving.catch((e: unknown) => e)) as ProfileError;
+
+      expect(error.message).toBe('No se pudo guardar tu perfil.');
+      expect(error.fieldErrors).toEqual({});
+    });
   });
 });

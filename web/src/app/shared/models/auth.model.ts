@@ -19,6 +19,9 @@ export interface RegisterRequest {
   phone?: string | null;
 }
 
+/** PATCH /auth/me: only the fields that change; `phone: null` clears it. */
+export type UpdateProfileRequest = Partial<Pick<User, 'name' | 'phone'>>;
+
 export interface RefreshTokenRequest {
   refreshToken: string;
 }

@@ -3,11 +3,15 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ApplicationRef, Component, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { By } from '@angular/platform-browser';
 import { MatPaginatorModule } from '@angular/material/paginator';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { of } from 'rxjs';
 
+import { ProfileDialog } from './profile.dialog';
+import { Role } from '../../models';
 import { Shell } from './shell';
 
 @Component({
@@ -70,5 +74,44 @@ describe('Shell', () => {
     expect(pane?.classList).toContain('app-dialog');
     expect(ref.componentInstance).toBeInstanceOf(SomeDialog);
     ref.close();
+  });
+
+  describe('Mi perfil', () => {
+    async function openProfileFromTheUserMenu(result: unknown) {
+      const element = await renderInShell();
+      // The shell provides its own MatDialog (dialog defaults); its pages, like this one, share it.
+      const open = vi
+        .spyOn(page.dialog, 'open')
+        .mockReturnValue({ afterClosed: () => of(result) } as ReturnType<MatDialog['open']>);
+      const snack = vi
+        .spyOn(TestBed.inject(MatSnackBar), 'open')
+        .mockReturnValue(undefined as never);
+
+      (element.querySelector('[data-testid="user-menu"]') as HTMLElement).click();
+      await TestBed.inject(ApplicationRef).whenStable();
+      const item = document.querySelector('[data-testid="profile"]') as HTMLElement;
+      expect(item.textContent).toContain('Mi perfil');
+      item.click();
+      return { open, snack };
+    }
+
+    it('opens the profile dialog from the user menu and confirms the save', async () => {
+      const { open, snack } = await openProfileFromTheUserMenu({
+        id: 1,
+        name: 'Dueño Pistas',
+        email: 'owner@padel.test',
+        phone: null,
+        role: Role.OWNER,
+      });
+
+      expect(open).toHaveBeenCalledWith(ProfileDialog);
+      expect(snack).toHaveBeenCalledWith('Perfil actualizado', 'OK', { duration: 4000 });
+    });
+
+    it('says nothing when the dialog is cancelled', async () => {
+      const { snack } = await openProfileFromTheUserMenu(undefined);
+
+      expect(snack).not.toHaveBeenCalled();
+    });
   });
 });

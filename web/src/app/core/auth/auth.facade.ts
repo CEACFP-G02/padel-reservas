@@ -3,9 +3,46 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
-import { LoginRequest, Role, User } from '../../shared/models';
+import { ApiError, LoginRequest, Role, UpdateProfileRequest, User } from '../../shared/models';
 import { AuthApi } from './auth.api';
+import { NAME_ERROR, PHONE_ERROR } from './profile-rules';
 import { StoredTokens, decodeJwtPayload, readTokens, writeTokens } from './token-storage';
+
+export type ProfileField = 'name' | 'phone';
+
+/** The profile form's values: a blank phone means no phone. */
+export interface ProfileForm {
+  name: string;
+  phone: string;
+}
+
+/** A rejected profile update; `fieldErrors` (Spanish) go under each field. */
+export class ProfileError extends Error {
+  constructor(
+    message: string,
+    readonly fieldErrors: Partial<Record<ProfileField, string>> = {},
+  ) {
+    super(message);
+  }
+}
+
+const PROFILE_FIELD_ERRORS: Record<ProfileField, string> = { name: NAME_ERROR, phone: PHONE_ERROR };
+
+/** A validation 400 names the wrong fields; anything else is a general failure. */
+function profileErrorOf(error: unknown): ProfileError {
+  const apiFields =
+    error instanceof HttpErrorResponse && error.status === 400
+      ? ((error.error as ApiError | null)?.fieldErrors ?? {})
+      : {};
+  const fieldErrors = Object.fromEntries(
+    (Object.keys(PROFILE_FIELD_ERRORS) as ProfileField[])
+      .filter((field) => field in apiFields)
+      .map((field) => [field, PROFILE_FIELD_ERRORS[field]]),
+  );
+  return Object.keys(fieldErrors).length
+    ? new ProfileError('Revisa los datos de tu perfil.', fieldErrors)
+    : new ProfileError('No se pudo guardar tu perfil.');
+}
 
 /**
  * Auth use cases of the OWNER (login, refresh, current user, logout) and the session they produce
@@ -58,6 +95,32 @@ export class AuthFacade {
   /** Restores the profile after a reload (login already returns the user). */
   async loadCurrentUser(): Promise<void> {
     this._currentUser.set(await firstValueFrom(this.api.me()));
+  }
+
+  /**
+   * UC: Update own profile (PATCH /auth/me). Sends only what changed — trimmed, a blank phone as `null` to clear
+   * it — and the updated user becomes the current one (the shell shows it at once). Rejects with a
+   * {@link ProfileError}.
+   */
+  async updateProfile(form: ProfileForm): Promise<User> {
+    const current = this._currentUser();
+    const name = form.name.trim();
+    const phone = form.phone.trim() || null;
+    const changes: UpdateProfileRequest = {
+      ...(name !== current?.name && { name }),
+      ...(phone !== (current?.phone ?? null) && { phone }),
+    };
+    if (current && !Object.keys(changes).length) {
+      return current;
+    }
+    let user: User;
+    try {
+      user = await firstValueFrom(this.api.updateMe(changes));
+    } catch (error) {
+      throw profileErrorOf(error);
+    }
+    this._currentUser.set(user);
+    return user;
   }
 
   logout(): void {
