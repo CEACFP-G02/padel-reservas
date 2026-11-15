@@ -9,11 +9,13 @@ import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatTableModule } from '@angular/material/table';
 import { RouterLink } from '@angular/router';
 
 import { Booking, BookingStatus } from '../../../shared/models';
 import { toIsoDate } from '../../../shared/util/date';
+import { cancelledMessage, refundSummary } from '../booking-labels';
 import { BookingFacade } from '../booking.facade';
 import { BookingStatusChip } from '../components/booking-status-chip';
 import { CancelBookingDialog } from './cancel-booking.dialog';
@@ -24,6 +26,7 @@ const SNACK_DURATION = { duration: 4000 };
 @Component({
   selector: 'app-booking-list-page',
   imports: [
+    MatTooltipModule,
     MatTableModule,
     MatButtonModule,
     MatIconModule,
@@ -82,7 +85,13 @@ const SNACK_DURATION = { duration: 4000 };
         <ng-container matColumnDef="status">
           <th mat-header-cell *matHeaderCellDef>Estado</th>
           <td mat-cell *matCellDef="let b">
-            <app-booking-status-chip [status]="b.status" />
+            <span
+              data-testid="status-tip"
+              [matTooltip]="refundTip(b)"
+              [matTooltipDisabled]="!b.refund"
+            >
+              <app-booking-status-chip [status]="b.status" [refunded]="!!b.refund" />
+            </span>
           </td>
         </ng-container>
         <ng-container matColumnDef="totalPrice">
@@ -161,14 +170,22 @@ export class BookingListPage {
       });
   }
 
-  /** The facade marks a cancelled booking locally; a rejected cancel means the list is stale, so it is reloaded. */
+  /** What a cancelled row gave back, for its status tooltip; empty when nothing was refunded. */
+  protected refundTip(booking: Booking): string {
+    return booking.refund ? `Reembolsada: ${refundSummary(booking.refund)}` : '';
+  }
+
+  /**
+   * The facade shows the cancelled booking of the response, whose refund the snackbar tells; a rejected cancel
+   * means the list is stale, so it is reloaded.
+   */
   protected cancel(booking: Booking): void {
-    const dialogRef = this.dialog.open<CancelBookingDialog, Booking, boolean>(CancelBookingDialog, {
+    const dialogRef = this.dialog.open<CancelBookingDialog, Booking, Booking>(CancelBookingDialog, {
       data: booking,
     });
     dialogRef.afterClosed().subscribe((cancelled) => {
       if (cancelled) {
-        this.snackBar.open('Reserva cancelada.', 'OK', SNACK_DURATION);
+        this.snackBar.open(cancelledMessage(cancelled.refund), 'OK', SNACK_DURATION);
       } else if (dialogRef.componentInstance?.failed?.()) {
         void this.facade.listBookings(this.facade.filters());
       }

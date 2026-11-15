@@ -66,6 +66,25 @@ describe('BookingApi', () => {
     expect(http.expectOne(`${API}/bookings/5001`).request.method).toBe('DELETE');
   });
 
+  it('cancel resolves to the cancelled booking with its refund (200)', () => {
+    const cancelled = {
+      ...bookingFixture,
+      status: BookingStatus.CANCELLED,
+      refund: {
+        credits: 1,
+        amount: 14,
+        reference: 're_mock_1',
+        refundedAt: '2026-06-07T08:00:00Z',
+      },
+    };
+    let result: unknown;
+    api.cancel(5001).subscribe((booking) => (result = booking));
+
+    http.expectOne(`${API}/bookings/5001`).flush(cancelled);
+
+    expect(result).toEqual(cancelled);
+  });
+
   it('reschedule PATCHes /bookings/{id}', () => {
     const body = { date: '2026-06-09', slots: [{ start: '09:00', end: '10:00' }] };
     api.reschedule(5001, body).subscribe();

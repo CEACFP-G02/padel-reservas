@@ -8,6 +8,7 @@ import { RouterLink } from '@angular/router';
 
 import { Booking, BookingStatus } from '../../../shared/models';
 import { COURT_TYPE_LABELS } from '../../court/court-labels';
+import { cancelledMessage } from '../booking-labels';
 import { BookingFacade } from '../booking.facade';
 import { BookingStatusChip } from '../components/booking-status-chip';
 import { CancelBookingDialog } from './cancel-booking.dialog';
@@ -26,7 +27,7 @@ const SNACK_DURATION = { duration: 4000 };
           <mat-icon>arrow_back</mat-icon>
         </a>
         <h1 data-testid="title">Reserva #{{ booking.id }}</h1>
-        <app-booking-status-chip [status]="booking.status" />
+        <app-booking-status-chip [status]="booking.status" [refunded]="!!booking.refund" />
         <span class="spacer"></span>
         @if (booking.status === confirmed) {
           <button
@@ -107,6 +108,25 @@ const SNACK_DURATION = { duration: 4000 };
               {{ booking.createdAt | date: "d 'de' MMMM 'de' y, HH:mm" }}
             </dd>
           </dl>
+          @if (booking.refund; as refund) {
+            <section class="refund" data-testid="refund" aria-labelledby="refund-heading">
+              <h3 id="refund-heading">Reembolso</h3>
+              <dl>
+                <dt>Créditos devueltos</dt>
+                <dd data-testid="refund-credits">{{ refund.credits }}</dd>
+                <dt>Importe devuelto</dt>
+                <dd data-testid="refund-amount">{{ refund.amount | currency: 'EUR' }}</dd>
+                <dt>Referencia</dt>
+                <dd data-testid="refund-reference" class="reference">
+                  {{ refund.reference ?? '—' }}
+                </dd>
+                <dt>Fecha</dt>
+                <dd data-testid="refunded-at">
+                  {{ refund.refundedAt | date: "d 'de' MMMM 'de' y, HH:mm" }}
+                </dd>
+              </dl>
+            </section>
+          }
           @if (booking.status === cancelled) {
             <p class="cancelled-note" data-testid="cancelled-note">
               Reserva cancelada: sus turnos vuelven a estar libres.
@@ -211,6 +231,19 @@ const SNACK_DURATION = { duration: 4000 };
       font-weight: 700;
       font-variant-numeric: tabular-nums;
     }
+    .refund {
+      margin-top: var(--app-space-2);
+      padding-top: var(--app-space-2);
+      border-top: 1px solid var(--mat-sys-outline-variant);
+    }
+    .refund h3 {
+      margin: 0 0 var(--app-space-1);
+      font: var(--mat-sys-title-small);
+    }
+    .reference {
+      font-family: ui-monospace, monospace;
+      word-break: break-all;
+    }
     .cancelled-note {
       margin: var(--app-space-2) 0 0;
       padding: 10px 12px;
@@ -271,18 +304,20 @@ export class BookingDetailPage {
     void this.facade.getBooking(this.id());
   }
 
-  /** After a confirmed cancel, or a rejected one (the booking changed meanwhile), the booking is re-read. */
+  /**
+   * A confirmed cancel tells the refund of the response (the facade already shows that booking); a rejected one
+   * means the booking changed meanwhile, so it is re-read.
+   */
   protected cancel(booking: Booking): void {
-    const dialogRef = this.dialog.open<CancelBookingDialog, Booking, boolean>(CancelBookingDialog, {
+    const dialogRef = this.dialog.open<CancelBookingDialog, Booking, Booking>(CancelBookingDialog, {
       data: booking,
     });
     dialogRef.afterClosed().subscribe((cancelled) => {
       if (cancelled) {
-        this.snackBar.open('Reserva cancelada.', 'OK', SNACK_DURATION);
-      } else if (!dialogRef.componentInstance?.failed?.()) {
-        return;
+        this.snackBar.open(cancelledMessage(cancelled.refund), 'OK', SNACK_DURATION);
+      } else if (dialogRef.componentInstance?.failed?.()) {
+        this.load();
       }
-      this.load();
     });
   }
 

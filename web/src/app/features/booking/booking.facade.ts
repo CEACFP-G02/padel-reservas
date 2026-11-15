@@ -6,7 +6,6 @@ import {
   ApiError,
   Booking,
   BookingFilters,
-  BookingStatus,
   Client,
   Court,
   CreateBookingRequest,
@@ -17,6 +16,7 @@ import {
 } from '../../shared/models';
 import { CourtApi } from '../court/court.api';
 import { UserApi } from '../user/user.api';
+import { formatEur } from './booking-labels';
 import { BookingApi } from './booking.api';
 
 /** Why the booking detail could not be shown. */
@@ -68,6 +68,9 @@ function cancelErrorOf(error: unknown): BookingError {
   return new BookingError('No se pudo cancelar la reserva.');
 }
 
+/** The reschedule 400 for a paid booking whose new slots cost something else (rescheduling never moves money). */
+const PRICE_CHANGE = /^The new slots cost ([\d.]+) but the booking paid ([\d.]+)/;
+
 /** Maps the documented reschedule errors (docs/api.md#bookings--apiv1bookings) to Spanish. */
 function rescheduleErrorOf(error: unknown): BookingError {
   const status = statusOf(error);
@@ -78,6 +81,14 @@ function rescheduleErrorOf(error: unknown): BookingError {
       : new BookingError('Ese turno acaba de ocuparse en esta pista. Elige otro.', true);
   }
   if (status === 400) {
+    const message = ((error as HttpErrorResponse).error as ApiError | null)?.message ?? '';
+    const price = PRICE_CHANGE.exec(message);
+    if (price) {
+      return new BookingError(
+        `Los turnos nuevos cuestan ${formatEur(Number(price[1]))} y la reserva pagó ${formatEur(Number(price[2]))}: ` +
+          'al reprogramar no se cobra ni se devuelve dinero. Elige turnos del mismo importe.',
+      );
+    }
     return new BookingError(
       'Esos turnos no se pueden reservar (ya han empezado, están fuera del horario o no son consecutivos).',
     );
@@ -206,19 +217,21 @@ export class BookingFacade {
   }
 
   /**
-   * UC: Cancel booking (the owner is not bound by the client min-notice rule).
+   * UC: Cancel booking (the owner is not bound by the client min-notice rule). Resolves with the cancelled
+   * booking of the response, with its `refund`, which replaces it in the list and the detail.
    * Rejects with a {@link BookingError}.
    */
-  async cancelBooking(id: number): Promise<void> {
+  async cancelBooking(id: number): Promise<Booking> {
+    let cancelled: Booking;
     try {
-      await firstValueFrom(this.api.cancel(id));
+      cancelled = await firstValueFrom(this.api.cancel(id));
     } catch (error) {
       throw cancelErrorOf(error);
     }
-    const cancel = (booking: Booking): Booking =>
-      booking.id === id ? { ...booking, status: BookingStatus.CANCELLED } : booking;
+    const cancel = (booking: Booking): Booking => (booking.id === id ? cancelled : booking);
     this._bookings.update((bookings) => bookings.map(cancel));
     this._selected.update((booking) => booking && cancel(booking));
+    return cancelled;
   }
 
   /**

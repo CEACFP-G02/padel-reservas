@@ -164,6 +164,23 @@ describe('RescheduleBookingDialog', () => {
     expect(facade.rescheduleSlots).toHaveBeenCalledTimes(2);
   });
 
+  it('stays open showing inline why a paid booking cannot move to slots of another price (400)', async () => {
+    const { fixture, element, q, pick } = await render();
+    const message =
+      'Los turnos nuevos cuestan 33,00 € y la reserva pagó 16,50 €: al reprogramar no se cobra ni se devuelve dinero. Elige turnos del mismo importe.';
+    facade.rescheduleBooking.mockRejectedValue(new BookingError(message));
+
+    await pick('07:00', '08:00');
+    q('submit').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(dialogRef.close).not.toHaveBeenCalled();
+    const alert = element.querySelector('mat-dialog-content > [role="alert"]');
+    expect(alert?.textContent?.trim()).toBe(message);
+    expect(facade.rescheduleSlots).toHaveBeenCalledTimes(1);
+  });
+
   it('says when the court is closed that day', async () => {
     const { element } = await render([]);
 

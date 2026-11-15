@@ -8,7 +8,8 @@ import { bookingTimeRange } from '../booking-labels';
 import { BookingError, BookingFacade } from '../booking.facade';
 
 /**
- * Owner confirms cancelling a booking (any time; only CONFIRMED ones). Closes with `true` once cancelled;
+ * Owner confirms cancelling a booking (any time; only CONFIRMED ones). Closes with the cancelled booking of the
+ * response (with its `refund`) once cancelled;
  * on 409/400 it stays open showing the reason, and {@link failed} tells the caller the booking may be stale.
  */
 @Component({
@@ -55,7 +56,7 @@ import { BookingError, BookingFacade } from '../booking.facade';
   `,
 })
 export class CancelBookingDialog {
-  protected readonly dialogRef = inject(MatDialogRef<CancelBookingDialog, boolean>);
+  protected readonly dialogRef = inject(MatDialogRef<CancelBookingDialog, Booking>);
   protected readonly booking = inject<Booking>(MAT_DIALOG_DATA);
   private readonly facade = inject(BookingFacade);
 
@@ -69,8 +70,7 @@ export class CancelBookingDialog {
     this.busy.set(true);
     this.error.set(null);
     try {
-      await this.facade.cancelBooking(this.booking.id);
-      this.dialogRef.close(true);
+      this.dialogRef.close(await this.facade.cancelBooking(this.booking.id));
     } catch (error) {
       this.failed.set(true);
       this.error.set(

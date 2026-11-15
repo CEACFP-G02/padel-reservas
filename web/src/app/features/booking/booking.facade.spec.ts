@@ -84,14 +84,22 @@ describe('BookingFacade', () => {
   });
 
   describe('cancelBooking', () => {
-    it('(DELETE, 204) marks the booking CANCELLED locally', async () => {
+    it('(DELETE, 200) resolves with the cancelled booking and its refund, and keeps it everywhere', async () => {
       await loaded([bookingFixture, other]);
+      const refund = {
+        credits: 1,
+        amount: 14,
+        reference: 're_mock_1',
+        refundedAt: '2026-06-07T08:00:00Z',
+      };
 
       const cancelling = facade.cancelBooking(5001);
       const req = http.expectOne(`${url}/5001`);
       expect(req.request.method).toBe('DELETE');
-      req.flush(null, { status: 204, statusText: 'No Content' });
-      await cancelling;
+      req.flush({ ...bookingFixture, status: BookingStatus.CANCELLED, refund });
+
+      expect((await cancelling).refund).toEqual(refund);
+      expect(facade.bookings()[0].refund).toEqual(refund);
 
       expect(facade.bookings().map((b) => [b.id, b.status])).toEqual([
         [5001, BookingStatus.CANCELLED],
@@ -243,7 +251,7 @@ describe('BookingFacade', () => {
       await loadedDetail();
 
       const cancelling = facade.cancelBooking(5001);
-      http.expectOne(bookingUrl).flush(null, { status: 204, statusText: 'No Content' });
+      http.expectOne(bookingUrl).flush({ ...bookingFixture, status: BookingStatus.CANCELLED });
       await cancelling;
 
       expect(facade.selected()?.status).toBe(BookingStatus.CANCELLED);
@@ -319,6 +327,18 @@ describe('BookingFacade', () => {
       http.expectOne(`${url}/5001`).flush({ status, message }, { status, statusText: 'Error' });
       return errorOf(rescheduling);
     }
+
+    it('explains in Spanish that rescheduling a paid booking cannot change its price (400)', async () => {
+      const error = await failingWith(
+        400,
+        'The new slots cost 33.00 but the booking paid 16.50: rescheduling cannot charge or refund money',
+      );
+
+      expect(error.message).toBe(
+        'Los turnos nuevos cuestan 33,00\u00a0€ y la reserva pagó 16,50\u00a0€: al reprogramar no se cobra ni se devuelve dinero. Elige turnos del mismo importe.',
+      );
+      expect(error.slotTaken).toBe(false);
+    });
 
     it('PATCHes the new date and slots, replaces the booking everywhere and resolves with it', async () => {
       await loaded([bookingFixture, other]);

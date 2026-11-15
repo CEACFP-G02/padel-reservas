@@ -151,22 +151,90 @@ describe('BookingDetailPage', () => {
     expect(q('reschedule')).toBeNull();
   });
 
+  it('a refunded booking shows the refund in the payment card and a refunded chip', () => {
+    const { q, text } = render({
+      selected: {
+        ...booking,
+        status: BookingStatus.CANCELLED,
+        refund: {
+          credits: 1,
+          amount: 14,
+          reference: 're_mock_1',
+          refundedAt: '2026-06-07T08:00:00Z',
+        },
+      },
+    });
+
+    expect(text('refund')).toContain('Reembolso');
+    expect(text('refund-credits')).toBe('1');
+    expect(text('refund-amount')).toBe('14,00 €');
+    expect(text('refund-reference')).toBe('re_mock_1');
+    expect(text('refunded-at')).toContain('7 de junio de 2026');
+    expect(text('status-chip')).toBe('Cancelada · reembolsada');
+    expect(q('status-chip')?.classList).toContain('refunded');
+  });
+
+  it('a refund without money shows no reference', () => {
+    const { text } = render({
+      selected: {
+        ...booking,
+        status: BookingStatus.CANCELLED,
+        refund: { credits: 2, amount: 0, reference: null, refundedAt: '2026-06-07T08:00:00Z' },
+      },
+    });
+
+    expect(text('refund-reference')).toBe('—');
+  });
+
+  it('has no refund section without a refund', () => {
+    const { q } = render({ selected: { ...booking, status: BookingStatus.CANCELLED } });
+
+    expect(q('refund')).toBeNull();
+    expect(q('status-chip')?.classList).not.toContain('refunded');
+  });
+
   it('a cancelled booking says so in the payment card', () => {
     const { text } = render({ selected: { ...booking, status: BookingStatus.CANCELLED } });
 
     expect(text('cancelled-note')).toBe('Reserva cancelada: sus turnos vuelven a estar libres.');
   });
 
-  it('cancels after confirming in the dialog, then tells and refreshes', () => {
+  it('cancels after confirming in the dialog and tells the refund of the response, with no extra GET', () => {
     const { q } = render();
-    dialog.open.mockReturnValue({ afterClosed: () => of(true), componentInstance: {} });
+    const cancelled = {
+      ...booking,
+      status: BookingStatus.CANCELLED,
+      refund: {
+        credits: 1,
+        amount: 14,
+        reference: 're_mock_1',
+        refundedAt: '2026-06-07T08:00:00Z',
+      },
+    };
+    dialog.open.mockReturnValue({ afterClosed: () => of(cancelled), componentInstance: {} });
     facade.getBooking.mockClear();
 
     q('cancel')!.click();
 
     expect(dialog.open).toHaveBeenCalledWith(CancelBookingDialog, { data: booking });
-    expect(snackBar.open).toHaveBeenCalledWith('Reserva cancelada.', 'OK', { duration: 4000 });
-    expect(facade.getBooking).toHaveBeenCalledWith(5001);
+    expect(snackBar.open).toHaveBeenCalledWith(
+      'Reserva cancelada · devueltos 1 crédito y 14,00\u00a0€',
+      'OK',
+      { duration: 4000 },
+    );
+    expect(facade.getBooking).not.toHaveBeenCalled();
+  });
+
+  it('says just "Reserva cancelada" when the response has no refund', () => {
+    const { q } = render();
+    dialog.open.mockReturnValue({
+      afterClosed: () => of({ ...booking, status: BookingStatus.CANCELLED }),
+      componentInstance: {},
+    });
+
+    q('cancel')!.click();
+
+    expect(snackBar.open).toHaveBeenCalledWith('Reserva cancelada', 'OK', { duration: 4000 });
   });
 
   it('refreshes without a message when the cancel failed and the dialog was dismissed', () => {

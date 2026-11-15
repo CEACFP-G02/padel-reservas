@@ -3,6 +3,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideNativeDateAdapter } from '@angular/material/core';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatTooltip } from '@angular/material/tooltip';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 
@@ -48,7 +50,7 @@ describe('BookingListPage', () => {
     const element = fixture.nativeElement as HTMLElement;
     const button = (label: string) =>
       element.querySelector(`button[aria-label="${label}"]`) as HTMLButtonElement;
-    return { element, button };
+    return { fixture, element, button };
   }
 
   it('shows the client name, linking to the client', () => {
@@ -88,16 +90,57 @@ describe('BookingListPage', () => {
     expect(snackBar.open).toHaveBeenCalledWith('Reserva reprogramada.', 'OK', { duration: 4000 });
   });
 
-  it('cancels after confirming in the dialog and tells', () => {
+  it('cancels after confirming in the dialog and tells the refund of the response', () => {
     const { button } = render([bookingFixture]);
-    dialog.open.mockReturnValue({ afterClosed: () => of(true), componentInstance: {} });
+    const cancelled = {
+      ...bookingFixture,
+      status: BookingStatus.CANCELLED,
+      refund: {
+        credits: 1,
+        amount: 14,
+        reference: 're_mock_1',
+        refundedAt: '2026-06-07T08:00:00Z',
+      },
+    };
+    dialog.open.mockReturnValue({ afterClosed: () => of(cancelled), componentInstance: {} });
     facade.listBookings.mockClear();
 
     button('Cancelar').click();
 
     expect(dialog.open).toHaveBeenCalledWith(CancelBookingDialog, { data: bookingFixture });
-    expect(snackBar.open).toHaveBeenCalledWith('Reserva cancelada.', 'OK', { duration: 4000 });
+    expect(snackBar.open).toHaveBeenCalledWith(
+      'Reserva cancelada · devueltos 1 crédito y 14,00\u00a0€',
+      'OK',
+      { duration: 4000 },
+    );
     expect(facade.listBookings).not.toHaveBeenCalled();
+  });
+
+  it('a refunded cancelled row tells the refund in the status tooltip', () => {
+    const { fixture } = render([
+      {
+        ...bookingFixture,
+        status: BookingStatus.CANCELLED,
+        refund: {
+          credits: 1,
+          amount: 14,
+          reference: 're_mock_1',
+          refundedAt: '2026-06-07T08:00:00Z',
+        },
+      },
+      { ...bookingFixture, id: 5002, status: BookingStatus.CANCELLED },
+      { ...bookingFixture, id: 5003 },
+    ]);
+    const tips = fixture.debugElement
+      .queryAll(By.css('[data-testid="status-tip"]'))
+      .map((tip) => tip.injector.get(MatTooltip));
+
+    expect(tips.map((tip) => tip.message)).toEqual([
+      'Reembolsada: 1 crédito y 14,00\u00a0€',
+      '',
+      '',
+    ]);
+    expect(tips.map((tip) => tip.disabled)).toEqual([false, true, true]);
   });
 
   it('reloads the list when a cancel was rejected', () => {

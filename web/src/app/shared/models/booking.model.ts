@@ -21,6 +21,16 @@ export interface Booking {
   totalPrice: number;
   createdAt: IsoDateTime;
   slots: BookingSlot[];
+  /** What cancelling it gave back; absent when nothing was refunded (docs/api.md, "Cancel"). */
+  refund?: BookingRefund;
+}
+
+/** Credits back to the client's ledger and money back to the card; `reference` is null without money. */
+export interface BookingRefund {
+  credits: number;
+  amount: number;
+  reference: string | null;
+  refundedAt: IsoDateTime;
 }
 
 /** Manual booking by the owner on behalf of a client (`clientId` is required for OWNER). */

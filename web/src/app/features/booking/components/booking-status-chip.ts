@@ -3,7 +3,7 @@ import { Component, computed, input } from '@angular/core';
 import { BookingStatus } from '../../../shared/models';
 import { BOOKING_STATUS_LABELS } from '../booking-labels';
 
-/** Status pill of a booking: confirmed teal, completed grey, cancelled amber. */
+/** Status pill of a booking: confirmed teal, completed grey, cancelled amber (refunded: "Cancelada · reembolsada"). */
 @Component({
   selector: 'app-booking-status-chip',
   template: `<span data-testid="status-chip" [class]="'status ' + tone()">{{ label() }}</span>`,
@@ -24,6 +24,15 @@ import { BOOKING_STATUS_LABELS } from '../booking-labels';
 })
 export class BookingStatusChip {
   readonly status = input.required<BookingStatus>();
-  protected readonly label = computed(() => BOOKING_STATUS_LABELS[this.status()]);
-  protected readonly tone = computed(() => this.status().toLowerCase());
+  /** The cancellation refunded something. */
+  readonly refunded = input(false);
+  private readonly showRefund = computed(
+    () => this.refunded() && this.status() === BookingStatus.CANCELLED,
+  );
+  protected readonly label = computed(
+    () => BOOKING_STATUS_LABELS[this.status()] + (this.showRefund() ? ' · reembolsada' : ''),
+  );
+  protected readonly tone = computed(
+    () => this.status().toLowerCase() + (this.showRefund() ? ' refunded' : ''),
+  );
 }
