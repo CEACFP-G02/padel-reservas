@@ -24,6 +24,16 @@ export interface Booking {
   slots: BookingSlot[];
   /** How it was paid; only in the `201` of a client's `POST /bookings`. */
   payment?: BookingPayment;
+  /** What cancelling it gave back; absent when nothing was refunded (docs/api.md, "Cancel"). */
+  refund?: BookingRefund;
+}
+
+/** Credits back to the ledger and money back to the card; `reference` is null when no money was refunded. */
+export interface BookingRefund {
+  credits: number;
+  amount: number;
+  reference: string | null;
+  refundedAt: IsoTimestamp;
 }
 
 /** Credit first, then money (docs/api.md, "Paying a client booking"). */

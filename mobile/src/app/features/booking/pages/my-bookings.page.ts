@@ -14,6 +14,7 @@ import {
   IonTitle,
   IonToolbar,
   ViewWillEnter,
+  IonBadge,
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import { alertCircleOutline } from 'ionicons/icons';
@@ -44,6 +45,7 @@ addIcons({ alertCircleOutline });
     BookingStatusBadgeComponent,
     EmptyStateComponent,
     IonIcon,
+    IonBadge,
   ],
   template: `
     <ion-header>
@@ -73,7 +75,12 @@ addIcons({ alertCircleOutline });
             </ion-label>
             <div slot="end" class="meta">
               <ion-note class="price">{{ price(booking.totalPrice) }}</ion-note>
-              <app-booking-status-badge [status]="booking.status" />
+              <span class="badges">
+                <app-booking-status-badge [status]="booking.status" />
+                @if (booking.refund) {
+                  <ion-badge color="success" class="refunded" data-testid="refunded">Reembolsada</ion-badge>
+                }
+              </span>
             </div>
           </ion-item>
         } @empty {
@@ -92,7 +99,12 @@ addIcons({ alertCircleOutline });
               </ion-label>
               <div slot="end" class="meta">
                 <ion-note class="price">{{ price(booking.totalPrice) }}</ion-note>
+                <span class="badges">
                 <app-booking-status-badge [status]="booking.status" />
+                @if (booking.refund) {
+                  <ion-badge color="success" class="refunded" data-testid="refunded">Reembolsada</ion-badge>
+                }
+              </span>
               </div>
             </ion-item>
           }
@@ -104,6 +116,14 @@ addIcons({ alertCircleOutline });
   styles: `
     ion-list-header {
       margin-top: var(--app-space-1);
+    }
+    .badges {
+      display: flex;
+      gap: 4px;
+    }
+    .refunded {
+      --background: var(--app-primary-soft);
+      --color: var(--ion-color-primary);
     }
     .meta {
       display: flex;

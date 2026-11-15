@@ -98,6 +98,23 @@ describe('WalletPage', () => {
     ]);
   });
 
+  it('labels a refund "Devolución" with a + sign, styled like a purchase', () => {
+    wallet.transactions.set([
+      { id: 33, type: 'REFUND', credits: 1, amount: null, packSize: null, paymentMethodId: null, createdAt: '2026-06-10T09:00:00Z' },
+      ...transactions,
+    ]);
+    const element = render().nativeElement as HTMLElement;
+
+    expect(all(element, 'transaction')).toEqual([
+      'Devolución 10 jun 2026 +1',
+      'Reserva 9 jun 2026 −1',
+      'Compra de pack de 10 8 jun 2026 · 140,00 € +10',
+    ]);
+    const notes = element.querySelectorAll('[data-testid="transaction"] .credits');
+    expect(notes[0].classList.contains('negative')).toBe(false);
+    expect(notes[1].classList.contains('negative')).toBe(true);
+  });
+
   it('lists the four packs with price and price per reservation', () => {
     const element = render().nativeElement as HTMLElement;
 

@@ -12,6 +12,7 @@ import {
   TimeRange,
 } from '../../shared/models';
 import { PaymentFailureKind } from '../../shared/payment/payment-error';
+import { WalletFacade } from '../wallet/wallet.facade';
 import { BookingApi } from './booking.api';
 
 /** Spanish messages for the documented POST /bookings rejections (the API's own messages are in English). */
@@ -106,6 +107,7 @@ function cancelErrorOf(err: unknown): string {
 @Injectable({ providedIn: 'root' })
 export class BookingFacade {
   private readonly api = inject(BookingApi);
+  private readonly wallet = inject(WalletFacade);
 
   private readonly _myBookings = signal<Booking[]>([]);
   private readonly _selected = signal<Booking | null>(null);
@@ -238,14 +240,16 @@ export class BookingFacade {
   }
 
   /**
-   * UC: Cancel booking. The server enforces the 24-hour min-notice rule (409).
-   * Resolves to `false` on failure, with `error` set in Spanish.
+   * UC: Cancel booking. The server enforces the 24-hour min-notice rule (409) and refunds what the booking paid;
+   * the cancelled booking (with its `refund`) replaces it in the list and the detail, and the credit balance is
+   * reloaded. Resolves to `false` on failure, with `error` set in Spanish.
    */
   async cancelBooking(id: number): Promise<boolean> {
     this._loading.set(true);
     this._error.set(null);
+    let cancelled: Booking | null;
     try {
-      await firstValueFrom(this.api.cancel(id));
+      cancelled = await firstValueFrom(this.api.cancel(id));
     } catch (err) {
       this._error.set(cancelErrorOf(err));
       return false;
@@ -253,9 +257,10 @@ export class BookingFacade {
       this._loading.set(false);
     }
     const cancel = (booking: Booking): Booking =>
-      booking.id === id ? { ...booking, status: BookingStatus.CANCELLED } : booking;
+      booking.id === id ? (cancelled ?? { ...booking, status: BookingStatus.CANCELLED }) : booking;
     this._myBookings.update((bookings) => bookings.map(cancel));
     this._selected.update((booking) => booking && cancel(booking));
+    void this.wallet.refreshBalance();
     return true;
   }
 }

@@ -266,7 +266,14 @@ export class WalletPage {
   }
 
   protected title(transaction: CreditTransaction): string {
-    return transaction.type === 'PURCHASE' ? `Compra de pack de ${transaction.packSize}` : 'Reserva';
+    switch (transaction.type) {
+      case 'PURCHASE':
+        return `Compra de pack de ${transaction.packSize}`;
+      case 'REFUND':
+        return 'Devolución';
+      default:
+        return 'Reserva';
+    }
   }
 
   protected detail(transaction: CreditTransaction): string {

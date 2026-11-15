@@ -297,9 +297,10 @@ ion-list.cards {
   padding: var(--app-space-4) 0;
 }
 
-// Payment and booking progress: a centred sheet over a blurred backdrop.
+// Payment and booking progress, and a cancelled booking: a centred sheet over a blurred backdrop.
 ion-modal.payment-progress-modal,
-ion-modal.booking-progress-modal {
+ion-modal.booking-progress-modal,
+ion-modal.booking-cancelled-modal {
   --width: min(420px, calc(100% - 32px));
   --height: auto;
   --border-radius: 20px;
@@ -307,11 +308,13 @@ ion-modal.booking-progress-modal {
   --backdrop-opacity: 0.45;
 }
 ion-modal.payment-progress-modal::part(backdrop),
-ion-modal.booking-progress-modal::part(backdrop) {
+ion-modal.booking-progress-modal::part(backdrop),
+ion-modal.booking-cancelled-modal::part(backdrop) {
   backdrop-filter: blur(6px);
 }
 ion-modal.payment-progress-modal .ion-page,
-ion-modal.booking-progress-modal .ion-page {
+ion-modal.booking-progress-modal .ion-page,
+ion-modal.booking-cancelled-modal .ion-page {
   position: relative;
   contain: content;
 }
@@ -356,7 +359,8 @@ ion-modal.booking-progress-modal .ion-page {
 
 // Result marks of the payment and booking progress modals draw themselves (stroke-dashoffset).
 app-payment-progress-modal .mark,
-app-booking-progress-modal .mark {
+app-booking-progress-modal .mark,
+app-booking-cancelled-modal .mark {
   width: 84px;
   height: 84px;
   fill: none;
@@ -365,7 +369,8 @@ app-booking-progress-modal .mark {
   stroke-linejoin: round;
 }
 app-payment-progress-modal .mark.success,
-app-booking-progress-modal .mark.success {
+app-booking-progress-modal .mark.success,
+app-booking-cancelled-modal .mark.success {
   stroke: var(--ion-color-success);
 }
 app-payment-progress-modal .mark.danger,
@@ -377,13 +382,15 @@ app-booking-progress-modal .mark.warning {
   stroke: var(--ion-color-secondary);
 }
 app-payment-progress-modal .mark-circle,
-app-booking-progress-modal .mark-circle {
+app-booking-progress-modal .mark-circle,
+app-booking-cancelled-modal .mark-circle {
   stroke-dasharray: 151;
   stroke-dashoffset: 151;
   animation: payment-draw 400ms ease-out forwards;
 }
 app-payment-progress-modal .mark-path,
-app-booking-progress-modal .mark-path {
+app-booking-progress-modal .mark-path,
+app-booking-cancelled-modal .mark-path {
   stroke-width: 4;
   stroke-dasharray: 48;
   stroke-dashoffset: 48;
@@ -394,7 +401,9 @@ app-booking-progress-modal .mark-path {
   app-payment-progress-modal .mark-circle,
   app-booking-progress-modal .mark-circle,
   app-payment-progress-modal .mark-path,
-  app-booking-progress-modal .mark-path {
+  app-booking-progress-modal .mark-path,
+  app-booking-cancelled-modal .mark-circle,
+  app-booking-cancelled-modal .mark-path {
     animation: none;
     stroke-dashoffset: 0;
   }

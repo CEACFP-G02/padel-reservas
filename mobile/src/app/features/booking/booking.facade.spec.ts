@@ -5,6 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { environment } from '../../../environments/environment';
 import { BookingStatus, CreateBookingRequest } from '../../shared/models';
 import { bookingFixture, pageOf } from '../../testing/fixtures';
+import { WalletFacade } from '../wallet/wallet.facade';
 import { BookingFacade } from './booking.facade';
 
 describe('BookingFacade', () => {
@@ -170,21 +171,61 @@ describe('BookingFacade', () => {
       await detail;
     }
 
+    const refund = { credits: 1, amount: 14, reference: 're_mock_1', refundedAt: '2026-06-07T08:00:00Z' };
+
+    function answerBalance(balance: number): void {
+      http.expectOne(`${environment.apiBaseUrl}/credit/balance`).flush({ balance });
+    }
+
     it('DELETEs the booking and marks it CANCELLED in the list and the detail', async () => {
       await loaded();
 
       const pending = facade.cancelBooking(5001);
       const req = http.expectOne(url);
       expect(req.request.method).toBe('DELETE');
-      req.flush(null, { status: 204, statusText: 'No Content' });
+      req.flush(bookingFixture({ status: BookingStatus.CANCELLED }));
 
       await expect(pending).resolves.toBe(true);
+      answerBalance(3);
       expect(facade.myBookings().map((b) => [b.id, b.status])).toEqual([
         [5001, BookingStatus.CANCELLED],
         [5002, BookingStatus.CONFIRMED],
       ]);
       expect(facade.selected()?.status).toBe(BookingStatus.CANCELLED);
       expect(facade.error()).toBeNull();
+    });
+
+    it('keeps the refund of the 200 response in the list and the detail', async () => {
+      await loaded();
+
+      const pending = facade.cancelBooking(5001);
+      http.expectOne(url).flush(bookingFixture({ status: BookingStatus.CANCELLED, refund }));
+      await pending;
+      answerBalance(3);
+
+      expect(facade.selected()?.refund).toEqual(refund);
+      expect(facade.myBookings().find((b) => b.id === 5001)?.refund).toEqual(refund);
+    });
+
+    it('refreshes the credit balance after cancelling, so refunded credits show up', async () => {
+      const wallet = TestBed.inject(WalletFacade);
+      await loaded();
+
+      const pending = facade.cancelBooking(5001);
+      http.expectOne(url).flush(bookingFixture({ status: BookingStatus.CANCELLED, refund }));
+      await pending;
+      answerBalance(4);
+      await vi.waitFor(() => expect(wallet.balance()).toBe(4));
+    });
+
+    it('does not refresh the balance when the cancellation fails', async () => {
+      await loaded();
+
+      const pending = facade.cancelBooking(5001);
+      http.expectOne(url).flush({ status: 404 }, { status: 404, statusText: 'Not Found' });
+      await pending;
+
+      http.expectNone(`${environment.apiBaseUrl}/credit/balance`);
     });
 
     it('surfaces the 24-hour min-notice rejection (409) in Spanish and keeps the booking', async () => {

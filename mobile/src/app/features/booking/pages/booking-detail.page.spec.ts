@@ -1,12 +1,13 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { AlertController, provideIonicAngular, ToastController } from '@ionic/angular';
+import { AlertController, ModalController, provideIonicAngular, ToastController } from '@ionic/angular';
 
 import { Booking, BookingStatus } from '../../../shared/models';
 import { bookingFixture } from '../../../testing/fixtures';
 import { textOf } from '../../../testing/text';
 import { BookingFacade } from '../booking.facade';
+import { BookingCancelledModalComponent } from '../cancelled/booking-cancelled.modal';
 import { BookingDetailPage } from './booking-detail.page';
 
 describe('BookingDetailPage', () => {
@@ -30,6 +31,8 @@ describe('BookingDetailPage', () => {
   };
   let alertCreate: ReturnType<typeof vi.fn>;
   let toastCreate: ReturnType<typeof vi.fn>;
+  let modalCreate: ReturnType<typeof vi.fn>;
+  let modalDismissed: () => void;
   let fixture: ComponentFixture<BookingDetailPage>;
 
   beforeEach(() => {
@@ -45,6 +48,8 @@ describe('BookingDetailPage', () => {
     };
     alertCreate = vi.fn();
     toastCreate = vi.fn().mockResolvedValue({ present: vi.fn() });
+    const dismissed = new Promise<void>((resolve) => (modalDismissed = resolve));
+    modalCreate = vi.fn().mockResolvedValue({ present: vi.fn(), onDidDismiss: () => dismissed.then(() => ({})) });
   });
 
   afterEach(() => vi.useRealTimers());
@@ -58,6 +63,7 @@ describe('BookingDetailPage', () => {
         { provide: BookingFacade, useValue: facade },
         { provide: AlertController, useValue: { create: alertCreate } },
         { provide: ToastController, useValue: { create: toastCreate } },
+        { provide: ModalController, useValue: { create: modalCreate } },
       ],
     });
     fixture = TestBed.createComponent(BookingDetailPage);
@@ -90,6 +96,27 @@ describe('BookingDetailPage', () => {
     expect(text(element)).toContain('Confirmada');
   });
 
+  it('shows a "Reembolso" block with credits, amount and date when the booking was refunded', () => {
+    facade.selected.set({
+      ...booking,
+      status: BookingStatus.CANCELLED,
+      refund: { credits: 1, amount: 18, reference: 're_mock_1', refundedAt: '2026-06-07T08:00:00Z' },
+    });
+    const element = render();
+    const block = element.querySelector('[data-testid="refund"]');
+
+    expect(text(block)).toContain('Reembolso');
+    expect(text(block)).toContain('Créditos devueltos 1');
+    expect(text(block)).toContain('Importe devuelto 18,00 €');
+    expect(text(block)).toContain('Fecha 7 jun 2026');
+  });
+
+  it('has no "Reembolso" block without a refund', () => {
+    const element = render();
+
+    expect(element.querySelector('[data-testid="refund"]')).toBeNull();
+  });
+
   it('shows the load error', () => {
     facade.selected.set(null);
     facade.error.set('No se encontró la reserva.');
@@ -110,13 +137,28 @@ describe('BookingDetailPage', () => {
   });
 
   describe('cancel flow', () => {
-    it('cancels after confirming, then refreshes the list and goes back to it', async () => {
+    it('cancels after confirming, shows the cancelled modal, then refreshes the list and goes back to it', async () => {
       alertDismissesWith('confirm');
+      const refund = { credits: 1, amount: 14, reference: 're_mock_1', refundedAt: '2026-06-07T08:00:00Z' };
+      facade.cancelBooking.mockImplementation(async () => {
+        facade.selected.set({ ...booking, status: BookingStatus.CANCELLED, refund });
+        return true;
+      });
       const element = render();
       const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
 
       cancelButton(element)?.click();
-      await fixture.whenStable();
+      await vi.waitFor(() => expect(modalCreate).toHaveBeenCalled());
+      expect(modalCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          component: BookingCancelledModalComponent,
+          componentProps: { refund },
+          cssClass: 'booking-cancelled-modal',
+        }),
+      );
+      expect(navigate).not.toHaveBeenCalled();
+      modalDismissed();
+      await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/tabs/bookings'));
 
       expect(alertCreate).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -125,9 +167,25 @@ describe('BookingDetailPage', () => {
         }),
       );
       expect(facade.cancelBooking).toHaveBeenCalledWith(5001);
-      expect(toastCreate).toHaveBeenCalledWith(expect.objectContaining({ message: 'Reserva cancelada.', color: 'success' }));
+      expect(toastCreate).not.toHaveBeenCalled();
       expect(facade.getMyBookings).toHaveBeenCalledWith({ size: 100 });
       expect(navigate).toHaveBeenCalledWith('/tabs/bookings');
+    });
+
+    it('tells there was nothing to give back when the response has no refund', async () => {
+      alertDismissesWith('confirm');
+      facade.cancelBooking.mockImplementation(async () => {
+        facade.selected.set({ ...booking, status: BookingStatus.CANCELLED });
+        return true;
+      });
+      const element = render();
+      vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+
+      cancelButton(element)?.click();
+      await vi.waitFor(() => expect(modalCreate).toHaveBeenCalled());
+
+      expect(modalCreate).toHaveBeenCalledWith(expect.objectContaining({ componentProps: { refund: null } }));
+      modalDismissed();
     });
 
     it('does nothing when the confirmation is dismissed', async () => {
