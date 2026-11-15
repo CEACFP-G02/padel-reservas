@@ -37,6 +37,39 @@ Availability model: **computed** (option B). Only opening hours (schedule) and b
 | POST | `/auth/login` | public | `{ email, password }` → `{ accessToken, refreshToken, user }` |
 | POST | `/auth/refresh` | public | `{ refreshToken }` → new `{ accessToken }` |
 | GET | `/auth/me` | OWNER, CLIENT | Current authenticated user |
+| PATCH | `/auth/me` | OWNER, CLIENT | Update own profile. Body: any of `{ name, phone }` → `200` + user |
+
+User (the `user` of login, `GET /auth/me`, `PATCH /auth/me`, and the `201` of register):
+```json
+{ "id": 42, "name": "Ana López", "email": "ana@padel.test", "phone": "600111222", "role": "CLIENT" }
+```
+`phone` is `null` when the user has none; `role` is `OWNER` or `CLIENT`.
+
+Update own profile — `PATCH /auth/me` → `200` + the user, updated (the same object `GET /auth/me` returns).
+Any authenticated user (OWNER or CLIENT) edits **their own** profile; the user is the one of the token.
+```json
+{ "name": "Ana López Ruiz", "phone": "+34600111222" }
+```
+- Every field is optional, but the body must contain **at least one** of them. A field left out is not
+  changed.
+- `name` (string): 2–80 characters once leading/trailing spaces are removed (it is stored trimmed). It
+  cannot be cleared: `"name": null` → `400`.
+- `phone` (string or `null`): an E.164 number (`+` and 8–15 digits, e.g. `+34600111222`) or a Spanish
+  9-digit number starting with 6, 7, 8 or 9 (e.g. `600111222`), without spaces. `"phone": null` clears it.
+- Only `name` and `phone` can be changed here. **Email and role are not editable** (the OWNER edits a
+  client's email with `PATCH /users/{id}`; roles never change), and **changing the password is out of
+  scope** of this endpoint. A body with any other field (e.g. `email`, `role`, `password`) is rejected
+  with `400`; nothing is changed.
+
+| Status | When | Example `message` / `fieldErrors` |
+|---|---|---|
+| `200` | Updated | the user |
+| `400` | Empty body `{}` | `"At least one of name or phone is required"` |
+| `400` | `name` shorter than 2 or longer than 80, or `null` | `"Validation failed"`, `fieldErrors.name` |
+| `400` | `phone` not E.164 nor a Spanish 9-digit number | `"Validation failed"`, `fieldErrors.phone` |
+| `400` | Any other field (`email`, `role`, `password`, …) | `"Validation failed"`, `fieldErrors.onlyNameAndPhone`: `"only name and phone can be updated here"` |
+| `400` | Malformed JSON | `"Malformed request body"` |
+| `401` | No or invalid token | — |
 
 ---
 
@@ -363,7 +396,7 @@ covered by another block). `404` if the block does not exist.
 | DELETE | `/users/{id}` | OWNER | Remove client (deactivate if it has bookings) |
 | GET | `/users/{id}/bookings` | OWNER | A client's bookings |
 
-Self profile edits go through `/auth/me` (PATCH) rather than `/users/{id}`.
+Self profile edits go through `PATCH /auth/me` (see *Auth*) rather than `/users/{id}`.
 
 Every endpoint here is OWNER-only (a CLIENT gets `403`) and works on **clients only**: an OWNER account
 is never listed, and `GET`/`PATCH`/`DELETE /users/{id}` of an owner id is `404`, the same as an
