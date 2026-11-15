@@ -80,6 +80,22 @@ public class Booking {
     @Column(name = "charge_reference", length = 100)
     private String chargeReference;
 
+    /** Credits given back when this booking was cancelled; null until a paid booking is cancelled. */
+    @Column(name = "refunded_credits")
+    private Integer refundedCredits;
+
+    /** Money refunded to the card when this booking was cancelled; null until a paid booking is cancelled. */
+    @Column(name = "refunded_amount", precision = 8, scale = 2)
+    private BigDecimal refundedAmount;
+
+    /** The gateway's reference of the money refund; null when no money was refunded. */
+    @Column(name = "refund_reference", length = 100)
+    private String refundReference;
+
+    /** UTC; null until a paid booking is cancelled. */
+    @Column(name = "refunded_at")
+    private LocalDateTime refundedAt;
+
     @OneToMany(mappedBy = "booking", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("startTime")
     private List<BookingSlot> slots = new ArrayList<>();
@@ -91,9 +107,20 @@ public class Booking {
         totalPrice = slots.stream().map(BookingSlot::getPrice).reduce(new BigDecimal("0.00"), BigDecimal::add);
     }
 
-    /** Moves a confirmed booking to {@code newDate} with {@code newSlots}, replacing the old ones. */
+    /**
+     * Moves a confirmed booking to {@code newDate} with {@code newSlots}, replacing the old ones. Rescheduling never
+     * moves money: a booking paid in the app only moves to slots that cost what it paid.
+     *
+     * @throws IllegalArgumentException a paid booking whose new slots cost something else (400)
+     */
     public void reschedule(LocalDate newDate, List<BookingSlot> newSlots) {
         requireConfirmed();
+        BigDecimal newTotal = newSlots.stream().map(BookingSlot::getPrice)
+                .reduce(new BigDecimal("0.00"), BigDecimal::add);
+        if (paidInTheApp() && newTotal.compareTo(totalPrice) != 0) {
+            throw new IllegalArgumentException("The new slots cost " + newTotal + " but the booking paid "
+                    + totalPrice + ": rescheduling cannot charge or refund money");
+        }
         date = newDate;
         slots.clear();
         newSlots.forEach(this::addSlot);
@@ -104,6 +131,11 @@ public class Booking {
         requireConfirmed();
         status = BookingStatus.CANCELLED;
         cancelledAt = now;
+    }
+
+    /** A client's booking paid with credits and/or the card; an OWNER manual booking was not. */
+    public boolean paidInTheApp() {
+        return creditsUsed != null;
     }
 
     public LocalDateTime startsAt() {

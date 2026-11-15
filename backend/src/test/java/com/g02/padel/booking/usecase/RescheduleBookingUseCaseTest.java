@@ -137,6 +137,53 @@ class RescheduleBookingUseCaseTest {
         verify(bookable, never()).priced(any(), any(), any(), any());
     }
 
+    /** Paid in the app: 1 credit + 16.00 to the card for the 32.00 of two 16.00 slots. */
+    private void paidInTheApp() {
+        booking.setCreditsUsed(1);
+        booking.setAmountCharged(new BigDecimal("16.00"));
+        booking.setChargeReference("ch_mock_1");
+    }
+
+    @Test
+    void aPaidBookingMovesWhenTheNewSlotsCostWhatItPaid() {
+        paidInTheApp();
+        when(bookable.priced(any(), any(), any(), any())).thenReturn(List.of(
+                BookingSlot.of(LocalTime.of(18, 0), LocalTime.of(19, 0), new BigDecimal("16.00")),
+                BookingSlot.of(LocalTime.of(19, 0), LocalTime.of(20, 0), new BigDecimal("16.00"))));
+
+        BookingResponse response = useCaseAt(clockAt(MONDAY, "08:00"))
+                .execute(5001L, "ana@padel.test", new RescheduleBookingRequest(null, NEW_DATE, NEW_SLOTS));
+
+        assertThat(response.date()).isEqualTo(NEW_DATE);
+        assertThat(response.totalPrice()).isEqualByComparingTo("32.00");
+        assertThat(booking.getCreditsUsed()).isEqualTo(1);
+        assertThat(booking.getAmountCharged()).isEqualByComparingTo("16.00");
+    }
+
+    @Test
+    void aPaidBookingCannotMoveToSlotsWithAnotherTotalAndStaysAsItWas() {
+        paidInTheApp();
+
+        assertThatThrownBy(() -> useCaseAt(clockAt(MONDAY, "08:00"))
+                .execute(5001L, "ana@padel.test", new RescheduleBookingRequest(null, NEW_DATE, NEW_SLOTS)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("The new slots cost 20.00 but the booking paid 32.00: "
+                        + "rescheduling cannot charge or refund money");
+        assertThat(booking.getDate()).isEqualTo(MONDAY.plusDays(1));
+        assertThat(booking.getSlots()).hasSize(2);
+        assertThat(booking.getTotalPrice()).isEqualByComparingTo("32.00");
+    }
+
+    @Test
+    void aCancelledPaidBookingIsAConflictBeforeTheMoneyRule() {
+        paidInTheApp();
+        booking.cancel(MONDAY.atTime(7, 0));
+
+        assertThatThrownBy(() -> useCaseAt(clockAt(MONDAY, "08:00"))
+                .execute(5001L, "ana@padel.test", new RescheduleBookingRequest(null, NEW_DATE, NEW_SLOTS)))
+                .isInstanceOf(ConflictException.class).hasMessage("Booking 5001 is CANCELLED");
+    }
+
     private RescheduleBookingUseCase useCaseAt(Clock clock) {
         return new RescheduleBookingUseCase(new BookingAccess(bookings, users, clock, 24), bookable);
     }

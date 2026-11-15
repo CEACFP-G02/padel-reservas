@@ -16,6 +16,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -38,6 +40,9 @@ class FlywayPostgresIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
     @Test
     void appliesEveryMigrationSuccessfully() {
         MigrationInfo[] applied = flyway.info().applied();
@@ -46,7 +51,7 @@ class FlywayPostgresIntegrationTest {
         assertThat(applied).allSatisfy(m -> assertThat(m.getState()).isEqualTo(MigrationState.SUCCESS));
         assertThat(flyway.info().pending()).isEmpty();
         assertThat(Arrays.stream(applied).map(m -> m.getVersion().getVersion()))
-                .containsExactly("1", "2", "3", "4", "5", "6", "7");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8");
     }
 
     @Test
@@ -122,6 +127,94 @@ class FlywayPostgresIntegrationTest {
         // Null: an owner manual booking, or one made before payments existed.
         assertThat(amount).containsEntry("data_type", "numeric").containsEntry("numeric_precision", 8)
                 .containsEntry("numeric_scale", 2).containsEntry("is_nullable", "YES");
+    }
+
+    @Test
+    void recordsTheRefundOfACancelledBooking() {
+        List<String> columns = jdbc.queryForList(
+                "SELECT column_name FROM information_schema.columns WHERE table_name = 'booking'", String.class);
+        assertThat(columns).contains("refunded_credits", "refunded_amount", "refund_reference", "refunded_at");
+        var amount = jdbc.queryForMap("""
+                SELECT data_type, numeric_precision, numeric_scale, is_nullable FROM information_schema.columns
+                WHERE table_name = 'booking' AND column_name = 'refunded_amount'""");
+        // Null until a paid booking is cancelled.
+        assertThat(amount).containsEntry("data_type", "numeric").containsEntry("numeric_precision", 8)
+                .containsEntry("numeric_scale", 2).containsEntry("is_nullable", "YES");
+    }
+
+    @Test
+    void persistsRefundTransactionsAndTheLedgerSumIsTheBalance() {
+        inRolledBackTransaction(() -> {
+            long booking = aBooking("v8-ledger@padel.test");
+            long user = jdbc.queryForObject("SELECT user_id FROM booking WHERE id = ?", Long.class, booking);
+            jdbc.update("INSERT INTO credit_transaction (user_id, type, credits, amount, pack_size) "
+                    + "VALUES (?, 'PURCHASE', 5, 20.00, 5)", user);
+            jdbc.update("INSERT INTO credit_transaction (user_id, type, credits, booking_id) "
+                    + "VALUES (?, 'CONSUMPTION', -2, ?)", user, booking);
+            jdbc.update("INSERT INTO credit_transaction (user_id, type, credits, booking_id) "
+                    + "VALUES (?, 'REFUND', 2, ?)", user, booking);
+            jdbc.update("UPDATE booking SET status = 'CANCELLED', refunded_credits = 2, refunded_amount = 0.00, "
+                    + "refunded_at = CURRENT_TIMESTAMP WHERE id = ?", booking);
+
+            assertThat(jdbc.queryForObject("SELECT SUM(credits) FROM credit_transaction WHERE user_id = ?",
+                    Long.class, user)).isEqualTo(5);
+            assertThat(jdbc.queryForObject("SELECT credits FROM credit_transaction WHERE type = 'REFUND' "
+                    + "AND booking_id = ?", Integer.class, booking)).isEqualTo(2);
+        });
+    }
+
+    @Test
+    void aRefundMustAddCredits() {
+        inRolledBackTransaction(() -> {
+            long booking = aBooking("v8-positive@padel.test");
+            long user = jdbc.queryForObject("SELECT user_id FROM booking WHERE id = ?", Long.class, booking);
+
+            assertThatThrownBy(() -> jdbc.update("INSERT INTO credit_transaction (user_id, type, credits, booking_id) "
+                    + "VALUES (?, 'REFUND', 0, ?)", user, booking))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        });
+    }
+
+    @Test
+    void aRefundMustReferenceTheBooking() {
+        inRolledBackTransaction(() -> {
+            long booking = aBooking("v8-booking@padel.test");
+            long user = jdbc.queryForObject("SELECT user_id FROM booking WHERE id = ?", Long.class, booking);
+
+            assertThatThrownBy(() -> jdbc.update("INSERT INTO credit_transaction (user_id, type, credits) "
+                    + "VALUES (?, 'REFUND', 1)", user))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        });
+    }
+
+    @Test
+    void stillRejectsAnUnknownTransactionType() {
+        inRolledBackTransaction(() -> {
+            long booking = aBooking("v8-type@padel.test");
+            long user = jdbc.queryForObject("SELECT user_id FROM booking WHERE id = ?", Long.class, booking);
+
+            assertThatThrownBy(() -> jdbc.update("INSERT INTO credit_transaction (user_id, type, credits) "
+                    + "VALUES (?, 'BONUS', 1)", user))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        });
+    }
+
+    /** A client with a booking on a fresh court; returns the booking id. */
+    private long aBooking(String email) {
+        jdbc.update("INSERT INTO app_user (email, password_hash, name, role) VALUES (?, 'x', 'V8', 'CLIENT')", email);
+        long user = jdbc.queryForObject("SELECT id FROM app_user WHERE email = ?", Long.class, email);
+        jdbc.update("INSERT INTO court (name, type) VALUES (?, 'GLASS')", "V8 " + email);
+        long court = jdbc.queryForObject("SELECT id FROM court WHERE name = ?", Long.class, "V8 " + email);
+        jdbc.update("INSERT INTO booking (court_id, user_id, date, status, total_price) "
+                + "VALUES (?, ?, CURRENT_DATE, 'CONFIRMED', 16.00)", court, user);
+        return jdbc.queryForObject("SELECT id FROM booking WHERE user_id = ?", Long.class, user);
+    }
+
+    private void inRolledBackTransaction(Runnable work) {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            work.run();
+        });
     }
 
     private void assertMoneyColumn(String table, String name) {

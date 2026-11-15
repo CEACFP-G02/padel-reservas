@@ -19,7 +19,11 @@ REST API consumed by the admin web panel and the mobile app. This document is th
   ```json
   { "timestamp": "2026-06-08T07:00:00Z", "status": 404, "error": "Not Found", "message": "Court 12 not found", "path": "/api/v1/courts/12" }
   ```
-- **Status codes:** 200 OK, 201 Created, 204 No Content, 400 Bad Request, 401 Unauthorized, 402 Payment Required (card charge declined), 403 Forbidden, 404 Not Found, 409 Conflict (e.g. slot already booked).
+- **Status codes:** 200 OK, 201 Created, 204 No Content, 400 Bad Request, 401 Unauthorized, 402 Payment Required (card charge declined), 403 Forbidden, 404 Not Found, 409 Conflict (e.g. slot already booked), 502 Bad Gateway (the payment gateway failed, e.g. a refund).
+
+Schema: owned by Flyway (`db/migration`). `V8` adds the `REFUND` credit transaction type and the refund
+recorded on a booking (`refunded_credits`, `refunded_amount`, `refund_reference`, `refunded_at`, all null until a
+paid booking is cancelled); the charge to refund was already stored on the booking (`charge_reference`, `V7`).
 
 Availability model: **computed** (option B). Only opening hours (schedule) and bookings are stored; free slots are derived on the fly by subtracting bookings and blocks from the court schedule.
 
@@ -184,7 +188,7 @@ Same slot rules as above, for this court only (any date, so the admin calendar c
 | GET | `/bookings/{id}` | OWNER, CLIENT* | Single booking (*client: only own) |
 | POST | `/bookings` | OWNER, CLIENT | Create. Client books for self; owner books manually for any client |
 | PATCH | `/bookings/{id}` | OWNER, CLIENT* | Reschedule: new date, slots and optionally court |
-| DELETE | `/bookings/{id}` | OWNER, CLIENT* | Cancel (min-notice rule applies to clients) |
+| DELETE | `/bookings/{id}` | OWNER, CLIENT* | Cancel and refund what it paid (min-notice rule applies to clients) |
 
 Create body:
 ```json
@@ -249,6 +253,14 @@ Booking response (also returned by `GET /bookings/{id}`, and as the items of the
 
 `status`: `CONFIRMED`, `CANCELLED`, `COMPLETED`.
 
+`refund` appears only on a booking whose cancellation refunded something (see *Cancel* below); it is absent
+otherwise — on a confirmed booking, and on a cancelled one that had paid nothing:
+```json
+"refund": { "credits": 1, "amount": 16.00, "reference": "re_mock_9b2e…", "refundedAt": "2026-06-07T08:00:00Z" }
+```
+`credits` (integer, `0` when no credits were refunded), `amount` (money, `0.00` when no money was refunded),
+`reference` (the gateway's refund id; `null` when no money was refunded), `refundedAt` (timestamp).
+
 Each `slots[].price` is a snapshot of the court's slot price taken when the slot was booked; later schedule price changes never alter an existing booking. `totalPrice` is the sum of the slot prices. A cancelled booking is kept with status `CANCELLED`; only a `CONFIRMED` booking can be cancelled or rescheduled.
 
 Listing and reading:
@@ -257,7 +269,19 @@ Listing and reading:
 - Both are paginated and sorted by `date` descending (most recent first) unless `sort` is given.
 - `GET /bookings/{id}`: the OWNER reads any booking; a CLIENT reads only their own — someone else's is `404`, the same as a missing one.
 
-Cancel — `DELETE /bookings/{id}` → `204`. The booking is kept with status `CANCELLED` and its slots become free again.
+Cancel — `DELETE /bookings/{id}` → `200` + the booking response, now `CANCELLED` and with its `refund` when one
+was made. The booking is kept with status `CANCELLED` and its slots become free again.
+- **Refund:** cancelling gives back everything the booking paid (see *Paying a client booking*), whoever cancels:
+  - credits it consumed → one `REFUND` transaction of `+creditsUsed` in the client's ledger, referencing the
+    booking, so the balance goes back up (see *Credits*);
+  - money it charged → the same amount is refunded to the card through the payment gateway, using the
+    booking's charge reference;
+  - a booking that paid nothing (an OWNER manual booking, or one whose slots were all priced `0.00` and had no
+    credits) → nothing is refunded and the response has no `refund`.
+- **All or nothing:** the status change, the `REFUND` transaction and the refund stored on the booking are
+  written first and the gateway is called last, in one transaction. If the gateway fails → `502`
+  (`"Refund failed: the booking was not cancelled"`) and nothing changes: the booking stays `CONFIRMED` and no
+  credits are given back.
 - **Minimum notice (CLIENT):** a client may cancel only until **24 hours** before the booking starts (its first slot; configurable as `app.booking.cancel-min-notice-hours`). Exactly 24 hours before is still allowed. Later → `409`:
   ```json
   { "timestamp": "2026-06-07T08:00:00Z", "status": 409, "error": "Conflict", "message": "Bookings can only be cancelled or changed at least 24 hours before they start", "path": "/api/v1/bookings/5001" }
@@ -277,6 +301,12 @@ Reschedule — `PATCH /bookings/{id}` → `200` + the booking response. Body (re
 - Same slot rules and errors as create (`400` past / outside the schedule / not consecutive, `409` taken). The booking's own current slots count as free, so it can be shifted onto times that overlap itself.
 - The new slots are priced at the current schedule price (a new snapshot).
 - Same minimum-notice rule as cancel for a CLIENT, measured on the booking's current start; same `CONFIRMED`-only and `404` rules.
+- **Rescheduling never moves money.** For a booking paid in the app (a CLIENT's booking, see *Paying a client
+  booking*), the new slots' `totalPrice` must equal what was originally paid — the booking's current
+  `totalPrice`, covered by its credits plus its card charge. Otherwise → `400`
+  (`"The new slots cost 33.00 but the booking paid 16.50: rescheduling cannot charge or refund money"`) and
+  nothing changes; cancel and book again instead. An OWNER manual booking paid nothing, so this rule does not
+  apply to it. The slot rules (`400`/`409`) are checked first.
 - Status changes are not made with `PATCH`: cancel with `DELETE`.
 
 ---
@@ -583,8 +613,9 @@ removed.
 
 ### Payment gateway (mocked)
 
-The gateway is mocked: no network calls and no real money. It tokenises cards as above and charges a
-token an amount (`APPROVED` or `DECLINED`). Test cards:
+The gateway is mocked: no network calls and no real money. It tokenises cards as above, charges a
+token an amount (`APPROVED` or `DECLINED`) and refunds a previous charge (by its `ch_mock_…` reference) an
+amount; a refund always succeeds and returns a `re_mock_…` reference. Test cards:
 
 | Card number | Result |
 |---|---|
@@ -602,8 +633,8 @@ A client buys a credit pack (see *Credit packs*) with one of their saved cards (
 and gets credits: **1 credit = 1 prepaid reservation**. Credits never expire.
 
 Credits are a ledger of transactions: a `PURCHASE` adds the pack's `size`; a `CONSUMPTION` subtracts the
-credits a client's booking used (see *Paying a client booking* under Bookings). The balance is the sum of the
-client's transactions. Every endpoint here is CLIENT-only and works on the caller's own credits: an
+credits a client's booking used (see *Paying a client booking* under Bookings); a `REFUND` gives them back when
+that booking is cancelled (see *Cancel* under Bookings). The balance is the sum of the client's transactions. Every endpoint here is CLIENT-only and works on the caller's own credits: an
 OWNER gets `403`, an anonymous caller `401`.
 
 | Method | Path | Role | Purpose |
@@ -617,13 +648,13 @@ CreditTransaction:
 { "id": 31, "type": "PURCHASE", "credits": 10, "amount": 140.00, "packSize": 10, "paymentMethodId": 7,
   "createdAt": "2026-06-08T10:15:00Z" }
 ```
-- `type`: `PURCHASE` or `CONSUMPTION`.
-- `credits` (integer): change in the balance, in reservations — positive for a purchase (`+packSize`),
-  negative for a consumption.
+- `type`: `PURCHASE`, `CONSUMPTION` or `REFUND`.
+- `credits` (integer): change in the balance, in reservations — positive for a purchase (`+packSize`) and a
+  refund (`+` the credits the cancelled booking had consumed), negative for a consumption.
 - `amount` (money): what was charged to the card for a purchase (the pack's price at that moment);
-  `null` for a consumption.
-- `packSize` (integer): the size of the pack bought; `null` for a consumption.
-- `paymentMethodId`: the card charged for a purchase; `null` for a consumption.
+  `null` for a consumption or a refund.
+- `packSize` (integer): the size of the pack bought; `null` for a consumption or a refund.
+- `paymentMethodId`: the card charged for a purchase; `null` for a consumption or a refund.
 - `createdAt` (timestamp): when it happened.
 
 Buy — `POST /credit/purchases` → `201`:
@@ -649,7 +680,7 @@ Balance — `GET /credit/balance` → `200`:
 `0` for a client who never bought credits.
 
 Transactions — `GET /credit/transactions?page=0&size=20` → `200` + `PageResponse<CreditTransaction>`,
-most recent first (`createdAt` then `id`, descending). The order is fixed; `sort` is ignored.
+most recent first (`createdAt` then `id`, descending), refunds included. The order is fixed; `sort` is ignored.
 
 ---
 

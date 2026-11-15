@@ -138,4 +138,35 @@ class MockPaymentGatewayTest {
                     .hasMessage("Charge amount must be positive");
         }
     }
+
+    @Nested
+    class Refund {
+
+        @Test
+        void alwaysRefundsAChargeItMadeWithAFreshReference() {
+            String charge = gateway.charge(gateway.tokenize("4242424242424242", EXPIRY, "Ana").token(),
+                    new BigDecimal("16.50")).reference();
+
+            RefundResult first = gateway.refund(charge, new BigDecimal("16.50"));
+            RefundResult second = gateway.refund(charge, new BigDecimal("1.00"));
+
+            assertThat(first.reference()).startsWith("re_mock_");
+            assertThat(second.reference()).startsWith("re_mock_").isNotEqualTo(first.reference());
+        }
+
+        @Test
+        void rejectsAChargeItDidNotMake() {
+            assertThatThrownBy(() -> gateway.refund("ch_other_123", BigDecimal.TEN))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Unknown charge reference");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"0", "-1"})
+        void rejectsANonPositiveAmount(String amount) {
+            assertThatThrownBy(() -> gateway.refund("ch_mock_1", new BigDecimal(amount)))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Refund amount must be positive");
+        }
+    }
 }

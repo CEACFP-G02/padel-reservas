@@ -52,6 +52,44 @@ class BookingJsonTest {
     }
 
     @Test
+    void serializesTheRefundOfACancelledBooking() throws Exception {
+        var response = new BookingResponse(
+                5001L, 3L, "Court 3", 42L, "Demo Client", LocalDate.of(2026, 6, 8), BookingStatus.CANCELLED,
+                new BigDecimal("16.00"), Instant.parse("2026-05-30T10:15:00Z"),
+                List.of(new BookingSlotResponse(LocalTime.of(7, 0), LocalTime.of(8, 0), new BigDecimal("16.00"))),
+                new BookingRefundResponse(1, new BigDecimal("16.00"), "re_mock_9b2e",
+                        Instant.parse("2026-06-07T08:00:00Z")));
+
+        assertThat(responseJson.write(response)).isStrictlyEqualToJson("""
+                {
+                  "id": 5001,
+                  "courtId": 3,
+                  "courtName": "Court 3",
+                  "userId": 42,
+                  "userName": "Demo Client",
+                  "date": "2026-06-08",
+                  "status": "CANCELLED",
+                  "totalPrice": 16.00,
+                  "createdAt": "2026-05-30T10:15:00Z",
+                  "slots": [ { "start": "07:00", "end": "08:00", "price": 16.00 } ],
+                  "refund": { "credits": 1, "amount": 16.00, "reference": "re_mock_9b2e",
+                              "refundedAt": "2026-06-07T08:00:00Z" }
+                }
+                """);
+    }
+
+    @Test
+    void aCreditsOnlyRefundHasANullReference() throws Exception {
+        var response = new BookingResponse(
+                5001L, 3L, "Court 3", 42L, "Demo Client", LocalDate.of(2026, 6, 8), BookingStatus.CANCELLED,
+                new BigDecimal("16.00"), Instant.parse("2026-05-30T10:15:00Z"), List.of(),
+                new BookingRefundResponse(1, new BigDecimal("0.00"), null, Instant.parse("2026-06-07T08:00:00Z")));
+
+        assertThat(responseJson.write(response)).extractingJsonPathValue("$.refund.reference").isNull();
+        assertThat(responseJson.write(response)).hasJsonPathNumberValue("$.refund.amount");
+    }
+
+    @Test
     void deserializesCreateBodyWithOptionalClientId() throws Exception {
         var request = requestJson.parseObject("""
                 {

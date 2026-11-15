@@ -63,7 +63,7 @@ class ApiRoutesTest {
 
     @Test
     void cancelsBookingWithDelete() throws Exception {
-        mvc.perform(delete("/api/v1/bookings/7")).andExpect(status().isNoContent());
+        mvc.perform(delete("/api/v1/bookings/7")).andExpect(status().isOk());
         verify(cancelBooking).execute(7L, "owner@padel.test");
     }
 

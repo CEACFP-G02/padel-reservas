@@ -88,11 +88,10 @@ public class BookingController {
         return PageResponse.of(getMyBookings.execute(authentication.getName(), status, from, to, pageable));
     }
 
-    /** Soft-cancel: the booking stays, with status CANCELLED. */
+    /** Soft-cancel: the booking stays, with status CANCELLED and the refund of what it paid. */
     @DeleteMapping("/bookings/{id}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void cancel(Authentication authentication, @PathVariable Long id) {
-        cancelBooking.execute(id, authentication.getName());
+    public BookingResponse cancel(Authentication authentication, @PathVariable Long id) {
+        return cancelBooking.execute(id, authentication.getName());
     }
 
     @PatchMapping("/bookings/{id}")

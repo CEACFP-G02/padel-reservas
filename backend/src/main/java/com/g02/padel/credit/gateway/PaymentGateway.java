@@ -22,4 +22,11 @@ public interface PaymentGateway {
      * @throws IllegalArgumentException for an unknown token or a non-positive amount
      */
     ChargeResult charge(String token, BigDecimal amount);
+
+    /**
+     * Refunds a positive amount (EUR) of a charge made by {@link #charge}, identified by its reference.
+     *
+     * @throws IllegalArgumentException for an unknown charge reference or a non-positive amount
+     */
+    RefundResult refund(String chargeReference, BigDecimal amount);
 }

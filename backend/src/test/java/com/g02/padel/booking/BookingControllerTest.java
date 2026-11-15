@@ -16,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.g02.padel.booking.dto.BookingCreatedResponse;
 import com.g02.padel.booking.dto.BookingPaymentResponse;
+import com.g02.padel.booking.dto.BookingRefundResponse;
 import com.g02.padel.booking.dto.BookingResponse;
 import com.g02.padel.booking.dto.BookingSlotResponse;
 import com.g02.padel.booking.dto.CreateBookingRequest;
@@ -31,6 +32,7 @@ import com.g02.padel.shared.enums.BookingStatus;
 import com.g02.padel.shared.exception.ConflictException;
 import com.g02.padel.shared.exception.NotFoundException;
 import com.g02.padel.shared.exception.PaymentDeclinedException;
+import com.g02.padel.shared.exception.PaymentGatewayException;
 import com.g02.padel.shared.exception.SlotNotAvailableException;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -225,11 +227,77 @@ class BookingControllerTest {
         mvc.perform(get("/api/v1/bookings/5002")).andExpect(status().isNotFound());
     }
 
+    static final BookingResponse CANCELLED_WITH_REFUND = new BookingResponse(5001L, 3L, "Court 3", 42L,
+            "Demo Client", DATE, BookingStatus.CANCELLED, new BigDecimal("16.00"),
+            Instant.parse("2026-05-30T10:15:00Z"),
+            List.of(new BookingSlotResponse(LocalTime.of(7, 0), LocalTime.of(8, 0), new BigDecimal("16.00"))),
+            new BookingRefundResponse(1, new BigDecimal("16.00"), "re_mock_1", Instant.parse("2026-06-01T08:00:00Z")));
+
     @Test
-    void cancelIs204() throws Exception {
-        mvc.perform(delete("/api/v1/bookings/5001")).andExpect(status().isNoContent());
+    void cancelIs200WithTheCancelledBookingAndItsRefund() throws Exception {
+        when(cancelBooking.execute(5001L, "ana@padel.test")).thenReturn(CANCELLED_WITH_REFUND);
+
+        mvc.perform(delete("/api/v1/bookings/5001"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.refund.credits").value(1))
+                .andExpect(jsonPath("$.refund.amount").value(16.00))
+                .andExpect(jsonPath("$.refund.reference").value("re_mock_1"))
+                .andExpect(jsonPath("$.refund.refundedAt").value("2026-06-01T08:00:00Z"));
 
         verify(cancelBooking).execute(5001L, "ana@padel.test");
+    }
+
+    @Test
+    void aBookingWithoutARefundHasNoRefundObject() throws Exception {
+        when(getBooking.execute(5001L, "ana@padel.test")).thenReturn(BOOKING);
+
+        mvc.perform(get("/api/v1/bookings/5001")).andExpect(jsonPath("$.refund").doesNotExist())
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("refund"))));
+    }
+
+    @Test
+    @WithMockUser(username = "owner@padel.test", roles = "OWNER")
+    void theOwnerCancelsTooAndGetsTheRefundedBooking() throws Exception {
+        when(cancelBooking.execute(5001L, "owner@padel.test")).thenReturn(CANCELLED_WITH_REFUND);
+
+        mvc.perform(delete("/api/v1/bookings/5001"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.refund.reference").value("re_mock_1"));
+    }
+
+    @Test
+    @WithAnonymousUser
+    void cancellingAnonymouslyIs401AndNothingIsCancelled() throws Exception {
+        mvc.perform(delete("/api/v1/bookings/5001")).andExpect(status().isUnauthorized());
+
+        verify(cancelBooking, never()).execute(any(), any());
+    }
+
+    @Test
+    void aFailedRefundIs502WithTheDocsMessage() throws Exception {
+        doThrow(new PaymentGatewayException("Refund failed: the booking was not cancelled",
+                new IllegalStateException("down")))
+                .when(cancelBooking).execute(5001L, "ana@padel.test");
+
+        mvc.perform(delete("/api/v1/bookings/5001"))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.status").value(502))
+                .andExpect(jsonPath("$.error").value("Bad Gateway"))
+                .andExpect(jsonPath("$.message").value("Refund failed: the booking was not cancelled"));
+    }
+
+    @Test
+    void reschedulingAPaidBookingToAnotherTotalIs400WithTheDocsMessage() throws Exception {
+        String message = "The new slots cost 33.00 but the booking paid 16.50: "
+                + "rescheduling cannot charge or refund money";
+        when(rescheduleBooking.execute(any(), any(), any())).thenThrow(new IllegalArgumentException(message));
+
+        mvc.perform(patch("/api/v1/bookings/5001").contentType(MediaType.APPLICATION_JSON).content(
+                        "{ \"date\": \"%s\", \"slots\": [ { \"start\": \"07:00\", \"end\": \"08:00\" } ] }"
+                                .formatted(DATE)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(message));
     }
 
     @Test
