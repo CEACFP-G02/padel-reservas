@@ -14,6 +14,8 @@ export interface ApiError {
   error: string;
   message: string;
   path: string;
+  /** Per-field messages of a validation `400`. */
+  fieldErrors?: Record<string, string>;
 }
 
 /** Paginated list response (docs/api.md#conventions). */

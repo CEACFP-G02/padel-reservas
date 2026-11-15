@@ -12,16 +12,19 @@ import {
   IonText,
   IonTitle,
   IonToolbar,
+  ModalController,
+  ToastController,
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import { alertCircleOutline } from 'ionicons/icons';
 
 import { AuthFacade } from '../../../core/auth/auth.facade';
+import { EditProfileModalComponent } from '../edit/edit-profile.modal';
 import { ProfileFacade } from '../profile.facade';
 
 addIcons({ alertCircleOutline });
 
-/** The client's own profile (read-only) and sign out. */
+/** The client's own profile, editable in a modal (name and phone), and sign out. */
 @Component({
   selector: 'app-profile',
   imports: [
@@ -59,6 +62,7 @@ addIcons({ alertCircleOutline });
               <ion-note slot="end" data-testid="phone">{{ profile.phone || 'Sin teléfono' }}</ion-note>
             </ion-item>
           </ion-list>
+          <ion-button expand="block" fill="outline" data-testid="edit" (click)="edit()">Editar perfil</ion-button>
         } @else if (facade.error(); as error) {
           <div class="state-error" role="alert" data-testid="load-error">
             <ion-icon name="alert-circle-outline" aria-hidden="true" />
@@ -87,6 +91,8 @@ addIcons({ alertCircleOutline });
 export class ProfilePage {
   protected readonly facade = inject(ProfileFacade);
   protected readonly auth = inject(AuthFacade);
+  private readonly modals = inject(ModalController);
+  private readonly toasts = inject(ToastController);
 
   constructor() {
     this.load();
@@ -94,5 +100,15 @@ export class ProfilePage {
 
   protected load(): void {
     void this.facade.getCurrentUser();
+  }
+
+  /** The modal saves through the facade, which updates this page and the session; here only the toast. */
+  protected async edit(): Promise<void> {
+    const modal = await this.modals.create({ component: EditProfileModalComponent, cssClass: 'edit-profile-modal' });
+    await modal.present();
+    const { role } = await modal.onDidDismiss();
+    if (role === 'saved') {
+      await (await this.toasts.create({ message: 'Perfil actualizado', color: 'success', duration: 3000 })).present();
+    }
   }
 }

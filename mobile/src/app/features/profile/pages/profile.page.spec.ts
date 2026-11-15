@@ -1,11 +1,12 @@
 import { WritableSignal, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { provideIonicAngular } from '@ionic/angular';
+import { ModalController, provideIonicAngular, ToastController } from '@ionic/angular';
 
 import { AuthFacade } from '../../../core/auth/auth.facade';
 import { Role, User } from '../../../shared/models';
 import { textOf } from '../../../testing/text';
+import { EditProfileModalComponent } from '../edit/edit-profile.modal';
 import { ProfileFacade } from '../profile.facade';
 import { ProfilePage } from './profile.page';
 
@@ -69,5 +70,49 @@ describe('ProfilePage', () => {
     const { q } = render();
     q('logout')!.click();
     expect(logout).toHaveBeenCalled();
+  });
+
+  describe('Editar perfil', () => {
+    let modalCreate: ReturnType<typeof vi.fn>;
+    let toastCreate: ReturnType<typeof vi.fn>;
+
+    function closingWith(role: string): void {
+      modalCreate = vi.fn().mockResolvedValue({ present: vi.fn(), onDidDismiss: vi.fn().mockResolvedValue({ role }) });
+      toastCreate = vi.fn().mockResolvedValue({ present: vi.fn() });
+      TestBed.overrideProvider(ModalController, { useValue: { create: modalCreate } });
+      TestBed.overrideProvider(ToastController, { useValue: { create: toastCreate } });
+    }
+
+    it('opens the edit modal, and tells "Perfil actualizado" once saved', async () => {
+      closingWith('saved');
+      const { q } = render();
+
+      expect(textOf(q('edit'))).toBe('Editar perfil');
+      q('edit')!.click();
+      await vi.waitFor(() => expect(toastCreate).toHaveBeenCalled());
+
+      expect(modalCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ component: EditProfileModalComponent, cssClass: 'edit-profile-modal' }),
+      );
+      expect(toastCreate).toHaveBeenCalledWith(expect.objectContaining({ message: 'Perfil actualizado', color: 'success' }));
+    });
+
+    it('says nothing when the modal is cancelled', async () => {
+      closingWith('cancel');
+      const { q } = render();
+
+      q('edit')!.click();
+      await vi.waitFor(() => expect(modalCreate).toHaveBeenCalled());
+      await Promise.resolve();
+
+      expect(toastCreate).not.toHaveBeenCalled();
+    });
+
+    it('is not offered until the profile is loaded', () => {
+      closingWith('cancel');
+      const { q } = render({ profile: null, error: 'No se pudo cargar tu perfil.' });
+
+      expect(q('edit')).toBeNull();
+    });
   });
 });

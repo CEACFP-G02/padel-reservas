@@ -297,10 +297,11 @@ ion-list.cards {
   padding: var(--app-space-4) 0;
 }
 
-// Payment and booking progress, and a cancelled booking: a centred sheet over a blurred backdrop.
+// Payment and booking progress, a cancelled booking and the profile editor: a centred sheet over a blurred backdrop.
 ion-modal.payment-progress-modal,
 ion-modal.booking-progress-modal,
-ion-modal.booking-cancelled-modal {
+ion-modal.booking-cancelled-modal,
+ion-modal.edit-profile-modal {
   --width: min(420px, calc(100% - 32px));
   --height: auto;
   --border-radius: 20px;
@@ -309,12 +310,14 @@ ion-modal.booking-cancelled-modal {
 }
 ion-modal.payment-progress-modal::part(backdrop),
 ion-modal.booking-progress-modal::part(backdrop),
-ion-modal.booking-cancelled-modal::part(backdrop) {
+ion-modal.booking-cancelled-modal,
+ion-modal.edit-profile-modal::part(backdrop) {
   backdrop-filter: blur(6px);
 }
 ion-modal.payment-progress-modal .ion-page,
 ion-modal.booking-progress-modal .ion-page,
-ion-modal.booking-cancelled-modal .ion-page {
+ion-modal.booking-cancelled-modal,
+ion-modal.edit-profile-modal .ion-page {
   position: relative;
   contain: content;
 }
