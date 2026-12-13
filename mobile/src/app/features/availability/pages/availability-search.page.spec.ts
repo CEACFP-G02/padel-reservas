@@ -13,6 +13,7 @@ import { CourtFacade } from '../../court/court.facade';
 import { PaymentMethodFacade } from '../../payment-method/payment-method.facade';
 import { WalletFacade } from '../../wallet/wallet.facade';
 import { AvailabilityFacade } from '../availability.facade';
+import { ActiveClubStore } from '../../../core/club/active-club.store';
 import { AvailabilitySearchPage } from './availability-search.page';
 
 describe('AvailabilitySearchPage', () => {
@@ -389,5 +390,19 @@ describe('AvailabilitySearchPage', () => {
       expect(refresh).not.toHaveBeenCalled();
       expect(q('court-picker')).not.toBeNull();
     });
+  });
+
+  it('reloads the courts on entering only after the active club changed', () => {
+    const fixture = render();
+    listCourts.mockClear();
+
+    fixture.componentInstance.ionViewWillEnter();
+    expect(listCourts).not.toHaveBeenCalled();
+
+    const store = TestBed.inject(ActiveClubStore);
+    store.select((store.activeClubId() ?? 0) + 1);
+    fixture.componentInstance.ionViewWillEnter();
+    expect(listCourts).toHaveBeenCalledTimes(1);
+    localStorage.clear();
   });
 });

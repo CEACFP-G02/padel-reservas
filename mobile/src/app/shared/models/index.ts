@@ -1,6 +1,7 @@
 export * from './auth.model';
 export * from './availability.model';
 export * from './booking.model';
+export * from './club.model';
 export * from './common';
 export * from './court.model';
 export * from './enums';

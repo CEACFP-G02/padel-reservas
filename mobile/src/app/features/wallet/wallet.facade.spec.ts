@@ -5,6 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { environment } from '../../../environments/environment';
 import { CreditPack, CreditTransaction } from '../../shared/models';
 import { pageOf } from '../../testing/fixtures';
+import { ActiveClubStore } from '../../core/club/active-club.store';
 import { WalletFacade } from './wallet.facade';
 
 const API = environment.apiBaseUrl;
@@ -168,5 +169,21 @@ describe('WalletFacade', () => {
       await buying;
       expect(facade.purchaseFailure()).toBeNull();
     });
+  });
+
+  it('forgets the credit of the previous club when the active club changes', async () => {
+    await loadWallet();
+
+    const store = TestBed.inject(ActiveClubStore);
+    store.select((store.activeClubId() ?? 0) + 1);
+    TestBed.tick();
+    localStorage.clear();
+
+    expect(facade.balance()).toBeNull();
+    expect(facade.transactions()).toEqual([]);
+    expect(facade.packs()).toEqual([]);
+    expect(facade.error()).toBeNull();
+    expect(facade.purchaseError()).toBeNull();
+    expect(facade.purchaseFailure()).toBeNull();
   });
 });

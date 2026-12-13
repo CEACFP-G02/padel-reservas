@@ -21,6 +21,7 @@ import {
 import { addIcons } from 'ionicons';
 import { alertCircleOutline } from 'ionicons/icons';
 
+import { trackActiveClub } from '../../../core/club/club-switch';
 import { EmptyStateComponent } from '../../../shared/ui/empty-state.component';
 import { courtKind, priceTag } from '../court-schedule';
 import { CourtFacade } from '../court.facade';
@@ -146,8 +147,17 @@ export class CourtListPage {
   protected readonly kind = courtKind;
   protected readonly price = priceTag;
 
+  private readonly clubChanged = trackActiveClub();
+
   constructor() {
     void this.facade.listCourts();
+  }
+
+  /** Ionic keeps the page alive: reload when the active club changed meanwhile. */
+  ionViewWillEnter(): void {
+    if (this.clubChanged()) {
+      void this.facade.listCourts();
+    }
   }
 
   protected retry(): void {

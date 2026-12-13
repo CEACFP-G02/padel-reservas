@@ -7,6 +7,7 @@ import { Court, Schedule } from '../../../shared/models';
 import { courtFixture, scheduleFixture } from '../../../testing/fixtures';
 import { textOf } from '../../../testing/text';
 import { CourtFacade } from '../court.facade';
+import { ActiveClubStore } from '../../../core/club/active-club.store';
 import { CourtListPage } from './court-list.page';
 
 describe('CourtListPage', () => {
@@ -101,5 +102,19 @@ describe('CourtListPage', () => {
 
     expect(facade.refresh).toHaveBeenCalled();
     expect(complete).toHaveBeenCalled();
+  });
+
+  it('reloads the courts on entering only after the active club changed', () => {
+    const { fixture } = render();
+    facade.listCourts.mockClear();
+
+    fixture.componentInstance.ionViewWillEnter();
+    expect(facade.listCourts).not.toHaveBeenCalled();
+
+    const store = TestBed.inject(ActiveClubStore);
+    store.select((store.activeClubId() ?? 0) + 1);
+    fixture.componentInstance.ionViewWillEnter();
+    expect(facade.listCourts).toHaveBeenCalledTimes(1);
+    localStorage.clear();
   });
 });

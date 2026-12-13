@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Runs the Maestro capture flows in order and moves the PNGs to docs/screenshots/mobile/.
 # Needs: backend on API_URL, an Android emulator with the app installed, CLIENT_EMAIL / CLIENT_PASSWORD.
+# Optional: CLUB_ID / CLUB_NAME, the club to capture (default: the default club, Barcelona); the app asks for it
+# only when the client belongs to several clubs.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -9,6 +11,9 @@ OUT="$ROOT/docs/screenshots/mobile"
 API_URL="${API_URL:-http://localhost:8080/api/v1}"
 MAESTRO="${MAESTRO:-$(command -v maestro || echo "$HOME/.maestro/bin/maestro")}"
 ADB="${ADB:-$(command -v adb || echo "$HOME/Android/Sdk/platform-tools/adb")}"
+CLUB_NAME="${CLUB_NAME:-Barcelona}"
+CLUB_HEADER=()
+[[ -n "${CLUB_ID:-}" ]] && CLUB_HEADER=(-H "X-Club-Id: $CLUB_ID")
 
 source "$ROOT/scripts/screenshots/env.sh"
 require_vars CLIENT_EMAIL CLIENT_PASSWORD
@@ -29,7 +34,9 @@ months_ahead() {
 TOKEN=$(curl -sf -H 'Content-Type: application/json' \
   -d "$(jq -n --arg e "$CLIENT_EMAIL" --arg p "$CLIENT_PASSWORD" '{email:$e,password:$p}')" \
   "$API_URL/auth/login" | jq -r .accessToken)
-availability() { curl -sf -H "Authorization: Bearer $TOKEN" "$API_URL/availability?date=$1&courts=$2"; }
+availability() {
+  curl -sf -H "Authorization: Bearer $TOKEN" "${CLUB_HEADER[@]}" "$API_URL/availability?date=$1&courts=$2"
+}
 
 # CAP-10/12/13: first day from tomorrow with free slots for one court.
 for offset in $(seq 1 30); do
@@ -57,7 +64,7 @@ fi
 echo "Search day: $SEARCH_DATE · full day: $FULL_DATE with $FULL_COURTS court(s)"
 
 ENV_ARGS=(
-  -e "CLIENT_EMAIL=$CLIENT_EMAIL" -e "CLIENT_PASSWORD=$CLIENT_PASSWORD"
+  -e "CLIENT_EMAIL=$CLIENT_EMAIL" -e "CLIENT_PASSWORD=$CLIENT_PASSWORD" -e "CLUB_NAME=$CLUB_NAME"
   -e "SEARCH_DAY_LABEL=$(day_label "$SEARCH_DATE")" -e "SEARCH_MONTHS_AHEAD=$(months_ahead "$SEARCH_DATE")"
   -e "FULL_DAY_LABEL=$(day_label "$FULL_DATE")" -e "FULL_MONTHS_AHEAD=$(months_ahead "$FULL_DATE")"
   -e "FULL_COURTS=$FULL_COURTS"

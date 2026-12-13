@@ -1,0 +1,6 @@
+appId: com.g02.padelreservas
+---
+# The "Elige tu club" screen: picks CLUB_NAME (run-all.sh defaults it to the default club, Barcelona).
+- tapOn:
+    text: "${CLUB_NAME}"
+    below: "¿En qué club quieres reservar.*"

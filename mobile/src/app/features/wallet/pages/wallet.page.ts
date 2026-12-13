@@ -26,6 +26,7 @@ import { PaymentError } from '../../../shared/payment/payment-error';
 import { PaymentProgressService } from '../../../shared/payment/payment-progress.service';
 import { formatPrice, formatTimestamp } from '../../../shared/util/format';
 import { PaymentMethodFacade } from '../../payment-method/payment-method.facade';
+import { trackActiveClub } from '../../../core/club/club-switch';
 import { WalletFacade } from '../wallet.facade';
 
 addIcons({ alertCircleOutline, cardOutline, ticketOutline, walletOutline });
@@ -256,9 +257,18 @@ export class WalletPage {
     return balance === null ? '—' : `${balance} ${balance === 1 ? 'crédito' : 'créditos'}`;
   });
 
+  private readonly clubChanged = trackActiveClub();
+
   constructor() {
     void this.wallet.loadWallet();
     void this.payments.listMethods();
+  }
+
+  /** Ionic keeps the page alive: reload when the active club changed meanwhile. */
+  ionViewWillEnter(): void {
+    if (this.clubChanged()) {
+      void this.wallet.loadWallet();
+    }
   }
 
   protected price(amount: number): string {

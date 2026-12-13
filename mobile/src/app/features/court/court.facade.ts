@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { Observable, firstValueFrom } from 'rxjs';
 
+import { onClubSwitch } from '../../core/club/club-switch';
 import { Court, Schedule } from '../../shared/models';
 import { CourtApi } from './court.api';
 
@@ -40,6 +41,10 @@ export class CourtFacade {
   /** The last getCourt was a 404 (missing or inactive court). */
   readonly notFound = this._notFound.asReadonly();
 
+  constructor() {
+    onClubSwitch(() => this.reset());
+  }
+
   /** UC: List courts — the active ones, then their schedules in parallel. */
   async listCourts(): Promise<void> {
     this._loading.set(true);
@@ -58,6 +63,16 @@ export class CourtFacade {
     this._schedules.set(
       Object.fromEntries(courts.flatMap((court, i) => (schedules[i] ? [[court.id, schedules[i]]] : []))),
     );
+  }
+
+  /** Drops the previous club's catalogue. */
+  private reset(): void {
+    this._courts.set([]);
+    this._schedules.set({});
+    this._selected.set(null);
+    this._selectedSchedule.set(null);
+    this._error.set(null);
+    this._notFound.set(false);
   }
 
   /** Pull-to-refresh / retry. */

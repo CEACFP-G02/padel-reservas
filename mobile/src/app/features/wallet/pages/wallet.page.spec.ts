@@ -9,6 +9,7 @@ import { fakePaymentProgress } from '../../../testing/fake-payment-progress';
 import { textOf } from '../../../testing/text';
 import { PaymentMethodFacade } from '../../payment-method/payment-method.facade';
 import { WalletFacade } from '../wallet.facade';
+import { ActiveClubStore } from '../../../core/club/active-club.store';
 import { WalletPage } from './wallet.page';
 
 describe('WalletPage', () => {
@@ -269,5 +270,19 @@ describe('WalletPage', () => {
 
     expect(element.querySelector('[data-testid="cards-link"]')?.getAttribute('routerLink')).toBe('cards');
     expect(textOf(element.querySelector('[data-testid="cards-link"]'))).toContain('Mis tarjetas');
+  });
+
+  it('reloads the wallet on entering only after the active club changed', () => {
+    const fixture = render();
+    wallet.loadWallet.mockClear();
+
+    fixture.componentInstance.ionViewWillEnter();
+    expect(wallet.loadWallet).not.toHaveBeenCalled();
+
+    const store = TestBed.inject(ActiveClubStore);
+    store.select((store.activeClubId() ?? 0) + 1);
+    fixture.componentInstance.ionViewWillEnter();
+    expect(wallet.loadWallet).toHaveBeenCalledTimes(1);
+    localStorage.clear();
   });
 });

@@ -1,4 +1,4 @@
-import { Booking, BookingStatus, Court, CourtType, PageResponse, Schedule } from '../shared/models';
+import { Booking, BookingStatus, Club, Court, CourtType, PageResponse, Schedule } from '../shared/models';
 
 /** A booking as returned by the API (docs/api.md#bookings--apiv1bookings). */
 export function bookingFixture(overrides: Partial<Booking> = {}): Booking {
@@ -38,4 +38,9 @@ export function scheduleFixture(overrides: Partial<Schedule> = {}): Schedule {
     ],
     ...overrides,
   };
+}
+
+/** A club as the API returns it (`GET /clubs/public`, `clubs` of `GET /auth/me`). */
+export function clubFixture(overrides: Partial<Club> = {}): Club {
+  return { id: 1, name: 'Barcelona', ...overrides };
 }

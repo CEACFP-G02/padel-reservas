@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
+import { onClubSwitch } from '../../core/club/club-switch';
 import { CreditPackOffer, CreditTransaction } from '../../shared/models';
 import { PaymentFailureKind } from '../../shared/payment/payment-error';
 import { WalletApi } from './wallet.api';
@@ -36,6 +37,17 @@ export class WalletFacade {
   readonly purchaseError = this._purchaseError.asReadonly();
   /** Kind of the last failed purchase: a declined card (402), a pack or card gone (404), or anything else. */
   readonly purchaseFailure = this._purchaseFailure.asReadonly();
+
+  constructor() {
+    onClubSwitch(() => {
+      this._balance.set(null);
+      this._transactions.set([]);
+      this._packs.set([]);
+      this._error.set(null);
+      this._purchaseError.set(null);
+      this._purchaseFailure.set(null);
+    });
+  }
 
   /** UC: See my wallet — balance, recent transactions and the packs on sale. */
   async loadWallet(): Promise<void> {

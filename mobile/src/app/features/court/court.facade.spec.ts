@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 
 import { environment } from '../../../environments/environment';
 import { courtFixture, pageOf, scheduleFixture } from '../../testing/fixtures';
+import { ActiveClubStore } from '../../core/club/active-club.store';
 import { CourtFacade } from './court.facade';
 
 describe('CourtFacade', () => {
@@ -146,5 +147,28 @@ describe('CourtFacade', () => {
       await second;
       expect(facade.selected()).toEqual(side);
     });
+  });
+
+  it('forgets the courts of the previous club when the active club changes', async () => {
+    const loading = facade.listCourts();
+    http.expectOne((r) => r.url === base).flush(pageOf([central]));
+    await settle();
+    http.expectOne(`${base}/1/schedule`).flush(scheduleFixture());
+    await loading;
+    const detail = facade.getCourt(1);
+    http.expectOne(`${base}/1`).flush(central);
+    http.expectOne(`${base}/1/schedule`).flush(scheduleFixture());
+    await detail;
+
+    const store = TestBed.inject(ActiveClubStore);
+    store.select((store.activeClubId() ?? 0) + 1);
+    TestBed.tick();
+    localStorage.clear();
+
+    expect(facade.courts()).toEqual([]);
+    expect(facade.schedules()).toEqual({});
+    expect(facade.selected()).toBeNull();
+    expect(facade.selectedSchedule()).toBeNull();
+    expect(facade.error()).toBeNull();
   });
 });

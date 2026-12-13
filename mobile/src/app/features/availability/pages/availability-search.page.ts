@@ -36,6 +36,7 @@ import { courtKind } from '../../court/court-schedule';
 import { CourtFacade } from '../../court/court.facade';
 import { PaymentMethodFacade } from '../../payment-method/payment-method.facade';
 import { WalletFacade } from '../../wallet/wallet.facade';
+import { trackActiveClub } from '../../../core/club/club-switch';
 import { AvailabilityFacade } from '../availability.facade';
 
 addIcons({ alertCircleOutline, calendarClearOutline, calendarOutline, timeOutline });
@@ -303,8 +304,18 @@ export class AvailabilitySearchPage {
   protected readonly day = formatDay;
   protected readonly price = formatPrice;
 
+  private readonly clubChanged = trackActiveClub();
+
   constructor() {
     void this.courtCatalogue.listCourts();
+  }
+
+  /** Ionic keeps the page alive: after a club switch, start over with that club's courts. */
+  ionViewWillEnter(): void {
+    if (this.clubChanged()) {
+      this.selected.set(null);
+      void this.courtCatalogue.listCourts();
+    }
   }
 
   protected courtsLabel(slot: SlotResponse): string {

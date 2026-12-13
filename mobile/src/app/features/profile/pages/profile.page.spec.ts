@@ -4,7 +4,9 @@ import { provideRouter } from '@angular/router';
 import { ModalController, provideIonicAngular, ToastController } from '@ionic/angular';
 
 import { AuthFacade } from '../../../core/auth/auth.facade';
-import { Role, User } from '../../../shared/models';
+import { ClubFacade } from '../../../core/club/club.facade';
+import { Club, Role, User } from '../../../shared/models';
+import { clubFixture } from '../../../testing/fixtures';
 import { textOf } from '../../../testing/text';
 import { EditProfileModalComponent } from '../edit/edit-profile.modal';
 import { ProfileFacade } from '../profile.facade';
@@ -19,6 +21,30 @@ describe('ProfilePage', () => {
     getCurrentUser: ReturnType<typeof vi.fn>;
   };
   let logout: ReturnType<typeof vi.fn>;
+  const barcelona = clubFixture({ id: 1, name: 'Barcelona' });
+  const valencia = clubFixture({ id: 2, name: 'Valencia' });
+  const girona = clubFixture({ id: 3, name: 'Girona' });
+  let clubs: {
+    clubs: WritableSignal<Club[]>;
+    activeClubId: WritableSignal<number | null>;
+    joinable: WritableSignal<Club[]>;
+    error: WritableSignal<string | null>;
+    listPublicClubs: ReturnType<typeof vi.fn>;
+    joinClub: ReturnType<typeof vi.fn>;
+    select: ReturnType<typeof vi.fn>;
+  };
+
+  beforeEach(() => {
+    clubs = {
+      clubs: signal([barcelona, valencia]),
+      activeClubId: signal(1),
+      joinable: signal([girona]),
+      error: signal(null),
+      listPublicClubs: vi.fn().mockResolvedValue(undefined),
+      joinClub: vi.fn().mockResolvedValue(true),
+      select: vi.fn(),
+    };
+  });
 
   function render(state: Partial<{ profile: User | null; error: string }> = {}) {
     facade = {
@@ -35,6 +61,7 @@ describe('ProfilePage', () => {
         provideIonicAngular(),
         { provide: ProfileFacade, useValue: facade },
         { provide: AuthFacade, useValue: { logout } },
+        { provide: ClubFacade, useValue: clubs },
       ],
     });
     const fixture = TestBed.createComponent(ProfilePage);
@@ -70,6 +97,81 @@ describe('ProfilePage', () => {
     const { q } = render();
     q('logout')!.click();
     expect(logout).toHaveBeenCalled();
+  });
+
+  describe('Club', () => {
+    let toastCreate: ReturnType<typeof vi.fn>;
+
+    beforeEach(() => {
+      toastCreate = vi.fn().mockResolvedValue({ present: vi.fn() });
+      TestBed.overrideProvider(ToastController, { useValue: { create: toastCreate } });
+    });
+
+    const change = (element: HTMLElement | null, value: number) =>
+      element!.dispatchEvent(new CustomEvent('ionChange', { detail: { value } }));
+
+    it('shows the active club among theirs', () => {
+      const { q } = render();
+
+      expect(q('club-select')!.getAttribute('label')).toBe('Club');
+      expect((q('club-select') as HTMLIonSelectElement).value).toBe(1);
+      const options = [...q('club-select')!.querySelectorAll('ion-select-option')].map((o) => textOf(o as HTMLElement));
+      expect(options).toEqual(['Barcelona', 'Valencia']);
+    });
+
+    it('switches the active club', () => {
+      const { q } = render();
+      change(q('club-select'), 2);
+      expect(clubs.select).toHaveBeenCalledWith(2);
+    });
+
+    it('does not switch to the club that is already active', () => {
+      const { q } = render();
+      change(q('club-select'), 1);
+      expect(clubs.select).not.toHaveBeenCalled();
+    });
+
+    it('offers to join the public clubs they are not in yet, loaded when the page opens', () => {
+      const { q } = render();
+
+      expect(clubs.listPublicClubs).toHaveBeenCalled();
+      expect(q('join-select')!.getAttribute('label')).toBe('Unirme a otro club');
+      const options = [...q('join-select')!.querySelectorAll('ion-select-option')].map((o) => textOf(o as HTMLElement));
+      expect(options).toEqual(['Girona']);
+    });
+
+    it('joins a club and says so', async () => {
+      const { q } = render();
+      change(q('join-select'), 3);
+
+      expect(clubs.joinClub).toHaveBeenCalledWith(3);
+      await vi.waitFor(() =>
+        expect(toastCreate).toHaveBeenCalledWith(
+          expect.objectContaining({ message: 'Te has unido a Girona', color: 'success' }),
+        ),
+      );
+    });
+
+    it('explains a failed join', async () => {
+      clubs.joinClub.mockImplementation(async () => {
+        clubs.error.set('Ese club ya no está disponible.');
+        return false;
+      });
+      const { q } = render();
+      change(q('join-select'), 3);
+
+      await vi.waitFor(() =>
+        expect(toastCreate).toHaveBeenCalledWith(
+          expect.objectContaining({ message: 'Ese club ya no está disponible.', color: 'danger' }),
+        ),
+      );
+    });
+
+    it('hides the join option when there is no other club', () => {
+      clubs.joinable.set([]);
+      const { q } = render();
+      expect(q('join-select')).toBeNull();
+    });
   });
 
   describe('Editar perfil', () => {

@@ -5,6 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { environment } from '../../../environments/environment';
 import { BookingStatus, CreateBookingRequest } from '../../shared/models';
 import { bookingFixture, pageOf } from '../../testing/fixtures';
+import { ActiveClubStore } from '../../core/club/active-club.store';
 import { WalletFacade } from '../wallet/wallet.facade';
 import { BookingFacade } from './booking.facade';
 
@@ -473,5 +474,25 @@ describe('BookingFacade', () => {
       expect(outcome.results[1].reason).toBe('Pago rechazado');
       expect(outcome.failureKind).toBe('declined');
     });
+  });
+
+  it('forgets the bookings of the previous club when the active club changes', async () => {
+    const done = facade.getMyBookings();
+    http.expectOne((r) => r.url === `${environment.apiBaseUrl}/me/bookings`).flush(pageOf([bookingFixture()]));
+    await done;
+    const one = facade.getBooking(5001);
+    http.expectOne(`${environment.apiBaseUrl}/bookings/5001`).flush(bookingFixture());
+    await one;
+
+    const store = TestBed.inject(ActiveClubStore);
+    store.select((store.activeClubId() ?? 0) + 1);
+    TestBed.tick();
+    localStorage.clear();
+
+    expect(facade.myBookings()).toEqual([]);
+    expect(facade.selected()).toBeNull();
+    expect(facade.error()).toBeNull();
+    expect(facade.slotTaken()).toBe(false);
+    expect(facade.failureKind()).toBeNull();
   });
 });

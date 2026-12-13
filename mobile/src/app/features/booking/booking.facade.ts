@@ -11,6 +11,7 @@ import {
   MyBookingsQuery,
   TimeRange,
 } from '../../shared/models';
+import { onClubSwitch } from '../../core/club/club-switch';
 import { PaymentFailureKind } from '../../shared/payment/payment-error';
 import { WalletFacade } from '../wallet/wallet.facade';
 import { BookingApi } from './booking.api';
@@ -127,6 +128,16 @@ export class BookingFacade {
    * (400/404/409), or anything else.
    */
   readonly failureKind = this._failureKind.asReadonly();
+
+  constructor() {
+    onClubSwitch(() => {
+      this._myBookings.set([]);
+      this._selected.set(null);
+      this._error.set(null);
+      this._slotTaken.set(false);
+      this._failureKind.set(null);
+    });
+  }
 
   /**
    * UC: Create booking (for self) on one court, paid credit first and then with `paymentMethodId` for the rest.

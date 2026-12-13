@@ -20,6 +20,14 @@ appId: com.g02.padelreservas
 - inputText: ${CLIENT_PASSWORD}
 - hideKeyboard
 - tapOn: "Entrar"
+# A client of several clubs without an active one picks it first; one with a single club goes straight on.
+- extendedWaitUntil:
+    visible: "Pistas a la vez|Elige tu club"
+    timeout: 20000
+- runFlow:
+    when:
+      visible: "Elige tu club"
+    file: _choose-club.yaml
 - extendedWaitUntil:
     visible: "Pistas a la vez"
     timeout: 20000

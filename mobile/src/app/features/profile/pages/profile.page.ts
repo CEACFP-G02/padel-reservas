@@ -8,6 +8,8 @@ import {
   IonLabel,
   IonList,
   IonNote,
+  IonSelect,
+  IonSelectOption,
   IonSkeletonText,
   IonText,
   IonTitle,
@@ -19,12 +21,13 @@ import { addIcons } from 'ionicons';
 import { alertCircleOutline } from 'ionicons/icons';
 
 import { AuthFacade } from '../../../core/auth/auth.facade';
+import { ClubFacade } from '../../../core/club/club.facade';
 import { EditProfileModalComponent } from '../edit/edit-profile.modal';
 import { ProfileFacade } from '../profile.facade';
 
 addIcons({ alertCircleOutline });
 
-/** The client's own profile, editable in a modal (name and phone), and sign out. */
+/** The client's own profile, editable in a modal (name and phone), their clubs (switch, join), and sign out. */
 @Component({
   selector: 'app-profile',
   imports: [
@@ -36,6 +39,8 @@ addIcons({ alertCircleOutline });
     IonItem,
     IonLabel,
     IonNote,
+    IonSelect,
+    IonSelectOption,
     IonButton,
     IonIcon,
     IonText,
@@ -76,6 +81,35 @@ addIcons({ alertCircleOutline });
             }
           </ion-list>
         }
+        <ion-list inset="true">
+          <ion-item>
+            <ion-select
+              label="Club"
+              data-testid="club-select"
+              [value]="clubs.activeClubId()"
+              (ionChange)="switchClub($event.detail.value)"
+            >
+              @for (club of clubs.clubs(); track club.id) {
+                <ion-select-option [value]="club.id">{{ club.name }}</ion-select-option>
+              }
+            </ion-select>
+          </ion-item>
+          @if (clubs.joinable().length) {
+            <ion-item>
+              <ion-select
+                label="Unirme a otro club"
+                placeholder="Elige un club"
+                data-testid="join-select"
+                [value]="null"
+                (ionChange)="join($event.detail.value)"
+              >
+                @for (club of clubs.joinable(); track club.id) {
+                  <ion-select-option [value]="club.id">{{ club.name }}</ion-select-option>
+                }
+              </ion-select>
+            </ion-item>
+          }
+        </ion-list>
         <ion-button expand="block" fill="outline" color="medium" data-testid="logout" (click)="auth.logout()">
           Cerrar sesión
         </ion-button>
@@ -91,15 +125,35 @@ addIcons({ alertCircleOutline });
 export class ProfilePage {
   protected readonly facade = inject(ProfileFacade);
   protected readonly auth = inject(AuthFacade);
+  protected readonly clubs = inject(ClubFacade);
   private readonly modals = inject(ModalController);
   private readonly toasts = inject(ToastController);
 
   constructor() {
     this.load();
+    void this.clubs.listPublicClubs();
   }
 
   protected load(): void {
     void this.facade.getCurrentUser();
+  }
+
+  /** The other tabs reload that club's data when entered. */
+  protected switchClub(id: number | null): void {
+    if (id !== null && id !== this.clubs.activeClubId()) {
+      this.clubs.select(id);
+    }
+  }
+
+  /** Joins a club the client is not in yet; the active club stays. */
+  protected async join(id: number | null): Promise<void> {
+    if (id === null) return;
+    const name = this.clubs.joinable().find((club) => club.id === id)?.name;
+    const joined = await this.clubs.joinClub(id);
+    const toast = joined
+      ? { message: `Te has unido a ${name}`, color: 'success' }
+      : { message: this.clubs.error() ?? 'No se pudo unir al club.', color: 'danger' };
+    await (await this.toasts.create({ ...toast, duration: 3000 })).present();
   }
 
   /** The modal saves through the facade, which updates this page and the session; here only the toast. */
