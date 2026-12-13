@@ -12,6 +12,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.g02.padel.club.ActiveClub;
+import com.g02.padel.club.ResolveActiveClub;
 import com.g02.padel.court.dto.CourtRequest;
 import com.g02.padel.court.dto.CourtResponse;
 import com.g02.padel.court.dto.UpdateCourtRequest;
@@ -25,6 +27,7 @@ import com.g02.padel.shared.enums.Role;
 import com.g02.padel.shared.exception.ConflictException;
 import com.g02.padel.shared.exception.NotFoundException;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -45,6 +48,9 @@ import org.springframework.test.web.servlet.MockMvc;
 @WithMockUser(username = "owner@padel.test", roles = "OWNER")
 class CourtControllerTest {
 
+    /** The active club. */
+    private static final Long CLUB = 10L;
+
     private static final CourtResponse COURT_3 = new CourtResponse(3L, "Court 3", CourtType.GLASS, true, true);
 
     @Autowired
@@ -61,10 +67,18 @@ class CourtControllerTest {
     @MockBean
     private DeactivateCourtUseCase deactivateCourt;
 
+    @MockBean
+    private ResolveActiveClub resolveActiveClub;
+
+    @BeforeEach
+    void theActiveClub() {
+        when(resolveActiveClub.execute(any(), any(), any())).thenReturn(new ActiveClub(CLUB));
+    }
+
     @Test
     void listsCourtsWithFiltersAndPagination() throws Exception {
         var pageable = PageRequest.of(1, 5, Sort.by("name"));
-        when(listCourts.execute(CourtType.GLASS, true, Role.OWNER, pageable)).thenReturn(new PageImpl<>(List.of(COURT_3), pageable, 6));
+        when(listCourts.execute(CLUB, CourtType.GLASS, true, Role.OWNER, pageable)).thenReturn(new PageImpl<>(List.of(COURT_3), pageable, 6));
 
         mvc.perform(get("/api/v1/courts").param("type", "GLASS").param("active", "true")
                         .param("page", "1").param("size", "5").param("sort", "name"))
@@ -81,7 +95,7 @@ class CourtControllerTest {
     @Test
     void listsCourtsByIdWhenNoSortIsGiven() throws Exception {
         var pageable = PageRequest.of(0, 20, Sort.by("id"));
-        when(listCourts.execute(null, null, Role.OWNER, pageable)).thenReturn(new PageImpl<>(List.of(COURT_3), pageable, 1));
+        when(listCourts.execute(CLUB, null, null, Role.OWNER, pageable)).thenReturn(new PageImpl<>(List.of(COURT_3), pageable, 1));
 
         mvc.perform(get("/api/v1/courts")).andExpect(status().isOk()).andExpect(jsonPath("$.content[0].id").value(3));
     }
@@ -90,8 +104,8 @@ class CourtControllerTest {
     @WithMockUser(username = "ana@padel.test", roles = "CLIENT")
     void passesTheClientRoleFromTheTokenNotFromTheRequest() throws Exception {
         var pageable = PageRequest.of(0, 20, Sort.by("id"));
-        when(listCourts.execute(null, false, Role.CLIENT, pageable)).thenReturn(new PageImpl<>(List.of(), pageable, 0));
-        when(getCourt.execute(4L, Role.CLIENT)).thenThrow(NotFoundException.of("Court", 4L));
+        when(listCourts.execute(CLUB, null, false, Role.CLIENT, pageable)).thenReturn(new PageImpl<>(List.of(), pageable, 0));
+        when(getCourt.execute(CLUB, 4L, Role.CLIENT)).thenThrow(NotFoundException.of("Court", 4L));
 
         mvc.perform(get("/api/v1/courts").param("active", "false"))
                 .andExpect(status().isOk())
@@ -109,7 +123,7 @@ class CourtControllerTest {
 
     @Test
     void getsACourt() throws Exception {
-        when(getCourt.execute(3L, Role.OWNER)).thenReturn(COURT_3);
+        when(getCourt.execute(CLUB, 3L, Role.OWNER)).thenReturn(COURT_3);
 
         mvc.perform(get("/api/v1/courts/3"))
                 .andExpect(status().isOk())
@@ -118,7 +132,7 @@ class CourtControllerTest {
 
     @Test
     void answers404WithTheUniformErrorForAMissingCourt() throws Exception {
-        when(getCourt.execute(99L, Role.OWNER)).thenThrow(NotFoundException.of("Court", 99L));
+        when(getCourt.execute(CLUB, 99L, Role.OWNER)).thenThrow(NotFoundException.of("Court", 99L));
 
         mvc.perform(get("/api/v1/courts/99"))
                 .andExpect(status().isNotFound())
@@ -136,7 +150,7 @@ class CourtControllerTest {
 
     @Test
     void ownerCreatesACourt() throws Exception {
-        when(createCourt.execute(new CourtRequest("Court 3", CourtType.GLASS, true, true))).thenReturn(COURT_3);
+        when(createCourt.execute(CLUB, new CourtRequest("Court 3", CourtType.GLASS, true, true))).thenReturn(COURT_3);
 
         mvc.perform(post("/api/v1/courts").contentType(MediaType.APPLICATION_JSON).content("""
                         { "name": "Court 3", "type": "GLASS", "indoor": true, "active": true }
@@ -156,7 +170,7 @@ class CourtControllerTest {
                 .andExpect(jsonPath("$.fieldErrors.name").exists())
                 .andExpect(jsonPath("$.fieldErrors.type").exists())
                 .andExpect(jsonPath("$.fieldErrors.indoor").exists());
-        verify(createCourt, never()).execute(any());
+        verify(createCourt, never()).execute(any(), any());
     }
 
     @Test
@@ -166,7 +180,7 @@ class CourtControllerTest {
                         """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400));
-        verify(createCourt, never()).execute(any());
+        verify(createCourt, never()).execute(any(), any());
     }
 
     @Test
@@ -177,7 +191,7 @@ class CourtControllerTest {
 
     @Test
     void createAnswers409ForADuplicateName() throws Exception {
-        when(createCourt.execute(any())).thenThrow(new ConflictException("Court name Court 3 is already in use"));
+        when(createCourt.execute(eq(CLUB), any())).thenThrow(new ConflictException("Court name Court 3 is already in use"));
 
         mvc.perform(post("/api/v1/courts").contentType(MediaType.APPLICATION_JSON).content("""
                         { "name": "Court 3", "type": "GLASS", "indoor": true }
@@ -188,7 +202,7 @@ class CourtControllerTest {
 
     @Test
     void ownerUpdatesACourtPartially() throws Exception {
-        when(updateCourt.execute(3L, new UpdateCourtRequest(null, null, true, null))).thenReturn(COURT_3);
+        when(updateCourt.execute(CLUB, 3L, new UpdateCourtRequest(null, null, true, null))).thenReturn(COURT_3);
 
         mvc.perform(patch("/api/v1/courts/3").contentType(MediaType.APPLICATION_JSON).content("""
                         { "indoor": true }
@@ -204,12 +218,12 @@ class CourtControllerTest {
                         """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors.name").exists());
-        verify(updateCourt, never()).execute(any(), any());
+        verify(updateCourt, never()).execute(any(), any(), any());
     }
 
     @Test
     void updateAnswers404ForAMissingCourt() throws Exception {
-        when(updateCourt.execute(eq(99L), any())).thenThrow(NotFoundException.of("Court", 99L));
+        when(updateCourt.execute(eq(CLUB), eq(99L), any())).thenThrow(NotFoundException.of("Court", 99L));
 
         mvc.perform(patch("/api/v1/courts/99").contentType(MediaType.APPLICATION_JSON).content("{ \"indoor\": true }"))
                 .andExpect(status().isNotFound());
@@ -218,7 +232,7 @@ class CourtControllerTest {
     @Test
     void ownerDeletesACourt() throws Exception {
         mvc.perform(delete("/api/v1/courts/3")).andExpect(status().isNoContent());
-        verify(deactivateCourt).execute(3L);
+        verify(deactivateCourt).execute(CLUB, 3L);
     }
 
     @Test
@@ -233,8 +247,8 @@ class CourtControllerTest {
                 .andExpect(status().isForbidden());
         mvc.perform(delete("/api/v1/courts/3")).andExpect(status().isForbidden());
 
-        verify(createCourt, never()).execute(any());
-        verify(updateCourt, never()).execute(any(), any());
-        verify(deactivateCourt, never()).execute(any());
+        verify(createCourt, never()).execute(any(), any());
+        verify(updateCourt, never()).execute(any(), any(), any());
+        verify(deactivateCourt, never()).execute(any(), any());
     }
 }

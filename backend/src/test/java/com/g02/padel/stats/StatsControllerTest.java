@@ -1,6 +1,7 @@
 package com.g02.padel.stats;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -9,6 +10,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.g02.padel.club.ActiveClub;
+import com.g02.padel.club.ResolveActiveClub;
 import com.g02.padel.shared.exception.NotFoundException;
 import com.g02.padel.stats.dto.CourtSlot;
 import com.g02.padel.stats.dto.CourtSlotStatus;
@@ -21,6 +24,7 @@ import com.g02.padel.stats.usecase.GetOccupancyStats;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -38,6 +42,9 @@ import org.springframework.test.web.servlet.MockMvc;
 @WithMockUser(username = "owner@padel.test", roles = "OWNER")
 class StatsControllerTest {
 
+    /** The active club. */
+    private static final Long CLUB = 10L;
+
     private static final LocalDate FROM = LocalDate.of(2026, 11, 1);
     private static final LocalDate TO = LocalDate.of(2026, 11, 2);
 
@@ -49,9 +56,17 @@ class StatsControllerTest {
     @MockBean
     private GetDayOccupancy getDayOccupancy;
 
+    @MockBean
+    private ResolveActiveClub resolveActiveClub;
+
+    @BeforeEach
+    void theActiveClub() {
+        when(resolveActiveClub.execute(any(), any(), any())).thenReturn(new ActiveClub(CLUB));
+    }
+
     @Test
     void ownerGetsOccupancyPerPeriodInTheDocsShape() throws Exception {
-        when(getOccupancyStats.execute(FROM, TO, "day", null)).thenReturn(new OccupancyStatsResponse("day", FROM, TO,
+        when(getOccupancyStats.execute(CLUB, FROM, TO, "day", null)).thenReturn(new OccupancyStatsResponse("day", FROM, TO,
                 List.of(new OccupancyItem("2026-11-01", 60, 23, 0.383), new OccupancyItem("2026-11-02", 0, 0, 0.0))));
 
         mvc.perform(get("/api/v1/stats/occupancy").param("from", "2026-11-01").param("to", "2026-11-02")
@@ -72,20 +87,20 @@ class StatsControllerTest {
 
     @Test
     void passesTheCourtFilter() throws Exception {
-        when(getOccupancyStats.execute(FROM, TO, "month", 3L))
+        when(getOccupancyStats.execute(CLUB, FROM, TO, "month", 3L))
                 .thenReturn(new OccupancyStatsResponse("month", FROM, TO, List.of()));
 
         mvc.perform(get("/api/v1/stats/occupancy").param("from", "2026-11-01").param("to", "2026-11-02")
                         .param("groupBy", "month").param("courtId", "3"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.groupBy").value("month"));
-        verify(getOccupancyStats).execute(FROM, TO, "month", 3L);
+        verify(getOccupancyStats).execute(CLUB, FROM, TO, "month", 3L);
     }
 
     @Test
     void ownerGetsTheDayOccupancyInTheDocsShape() throws Exception {
         LocalDate date = LocalDate.of(2026, 11, 2);
-        when(getDayOccupancy.execute(date)).thenReturn(new DayOccupancyResponse(date, 60, 23, List.of(
+        when(getDayOccupancy.execute(CLUB, date)).thenReturn(new DayOccupancyResponse(date, 60, 23, List.of(
                 new SlotOccupancy(LocalTime.of(8, 0), LocalTime.of(9, 0), 1, 1, List.of(
                         new CourtSlot(1L, "PC-01", CourtSlotStatus.BOOKED),
                         new CourtSlot(3L, "PE-03", CourtSlotStatus.BLOCKED),
@@ -112,7 +127,7 @@ class StatsControllerTest {
 
     @Test
     void rejectsInvalidParametersWith400() throws Exception {
-        when(getOccupancyStats.execute(any(), any(), any(), any()))
+        when(getOccupancyStats.execute(eq(CLUB), any(), any(), any(), any()))
                 .thenThrow(new IllegalArgumentException("groupBy must be day or month"));
 
         mvc.perform(get("/api/v1/stats/occupancy").param("from", "2026-11-01").param("to", "2026-11-02")
@@ -137,7 +152,7 @@ class StatsControllerTest {
 
     @Test
     void anUnknownCourtIs404() throws Exception {
-        when(getOccupancyStats.execute(FROM, TO, "day", 99L)).thenThrow(NotFoundException.of("Court", 99L));
+        when(getOccupancyStats.execute(CLUB, FROM, TO, "day", 99L)).thenThrow(NotFoundException.of("Court", 99L));
 
         mvc.perform(get("/api/v1/stats/occupancy").param("from", "2026-11-01").param("to", "2026-11-02")
                         .param("groupBy", "day").param("courtId", "99"))

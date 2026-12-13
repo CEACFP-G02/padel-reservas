@@ -26,9 +26,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * UC: occupancy (booked / available slots) per day or month over a range, for every active court or one court.
- * Available slots are computed arithmetically from each court's current schedule — slots per weekday × how many of
- * that weekday fall in the period — minus the slots blocked in the period; booked slots come from one grouped query.
+ * UC: occupancy (booked / available slots) per day or month over a range, for every active court of a club or one of
+ * them. Available slots are computed arithmetically from each court's current schedule — slots per weekday × how many
+ * of that weekday fall in the period — minus the slots blocked in the period; booked slots come from one grouped
+ * query.
  */
 @Service
 public class GetOccupancyStats {
@@ -53,10 +54,10 @@ public class GetOccupancyStats {
 
     /**
      * @throws IllegalArgumentException a bad {@code groupBy}, {@code from > to} or a range over 24 months (400)
-     * @throws NotFoundException        an unknown {@code courtId} (404)
+     * @throws NotFoundException        a {@code courtId} that is not in the club (404)
      */
     @Transactional(readOnly = true)
-    public OccupancyStatsResponse execute(LocalDate from, LocalDate to, String groupBy, Long courtId) {
+    public OccupancyStatsResponse execute(Long clubId, LocalDate from, LocalDate to, String groupBy, Long courtId) {
         Grouping grouping = Grouping.of(groupBy);
         if (from.isAfter(to)) {
             throw new IllegalArgumentException("from must not be after to");
@@ -65,8 +66,9 @@ public class GetOccupancyStats {
             throw new IllegalArgumentException("The range must not exceed " + MAX_MONTHS + " months");
         }
         List<Court> courts = courtId == null
-                ? courtRepository.findByActiveTrue()
-                : List.of(courtRepository.findById(courtId).orElseThrow(() -> NotFoundException.of("Court", courtId)));
+                ? courtRepository.findByClubIdAndActiveTrue(clubId)
+                : List.of(courtRepository.findByIdAndClubId(courtId, clubId)
+                        .orElseThrow(() -> NotFoundException.of("Court", courtId)));
 
         List<Period> periods = grouping.periods(from, to);
         for (Court court : courts) {
@@ -74,7 +76,7 @@ public class GetOccupancyStats {
             schedule.ifPresent(s -> addAvailable(periods, s, from, to));
         }
         List<DailyBookedSlots> booked = courtId == null
-                ? bookedSlotsRepository.countActiveCourtsPerDate(from, to)
+                ? bookedSlotsRepository.countActiveCourtsPerDate(clubId, from, to)
                 : bookedSlotsRepository.countCourtPerDate(courtId, from, to);
         for (DailyBookedSlots day : booked) {
             periods.stream().filter(p -> p.contains(day.date())).forEach(p -> p.booked += day.slots());

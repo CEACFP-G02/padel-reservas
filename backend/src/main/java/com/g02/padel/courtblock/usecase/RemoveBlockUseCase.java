@@ -5,7 +5,7 @@ import com.g02.padel.shared.exception.NotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** UC (owner): remove a court block; its slots become bookable again. */
+/** UC (owner): remove a block of a court of a club; its slots become bookable again. */
 @Service
 public class RemoveBlockUseCase {
 
@@ -16,8 +16,8 @@ public class RemoveBlockUseCase {
     }
 
     @Transactional
-    public void execute(Long id) {
-        courtBlockRepository.delete(
-                courtBlockRepository.findById(id).orElseThrow(() -> NotFoundException.of("Court block", id)));
+    public void execute(Long clubId, Long id) {
+        courtBlockRepository.delete(courtBlockRepository.findByIdAndCourtClubId(id, clubId)
+                .orElseThrow(() -> NotFoundException.of("Court block", id)));
     }
 }

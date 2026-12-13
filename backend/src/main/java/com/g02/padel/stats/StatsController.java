@@ -1,5 +1,6 @@
 package com.g02.padel.stats;
 
+import com.g02.padel.club.ActiveClub;
 import com.g02.padel.stats.dto.DayOccupancyResponse;
 import com.g02.padel.stats.dto.OccupancyStatsResponse;
 import com.g02.padel.stats.usecase.GetDayOccupancy;
@@ -27,15 +28,17 @@ public class StatsController {
 
     @GetMapping("/occupancy")
     public OccupancyStatsResponse occupancy(
+            ActiveClub club,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam String groupBy,
             @RequestParam(required = false) Long courtId) {
-        return getOccupancyStats.execute(from, to, groupBy, courtId);
+        return getOccupancyStats.execute(club.id(), from, to, groupBy, courtId);
     }
 
     @GetMapping("/occupancy/day")
-    public DayOccupancyResponse day(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-        return getDayOccupancy.execute(date);
+    public DayOccupancyResponse day(ActiveClub club,
+                                    @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        return getDayOccupancy.execute(club.id(), date);
     }
 }

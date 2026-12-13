@@ -32,6 +32,9 @@ import org.mockito.ArgumentCaptor;
 
 class CreateBlockUseCaseTest {
 
+    /** The active club. */
+    private static final Long CLUB = 10L;
+
     private final CourtBlockRepository blocks = mock(CourtBlockRepository.class);
     private final CourtRepository courts = mock(CourtRepository.class);
     private final BookingRepository bookings = mock(BookingRepository.class);
@@ -43,7 +46,7 @@ class CreateBlockUseCaseTest {
 
     @BeforeEach
     void setUp() {
-        when(courts.findByIdForUpdate(3L)).thenReturn(Optional.of(court));
+        when(courts.findByIdAndClubIdForUpdate(3L, CLUB)).thenReturn(Optional.of(court));
         when(bookings.findByCourtIdAndDate(any(), any())).thenReturn(List.of());
         when(blocks.save(any(CourtBlock.class))).thenAnswer(inv -> {
             CourtBlock b = inv.getArgument(0);
@@ -58,7 +61,7 @@ class CreateBlockUseCaseTest {
 
     @Test
     void savesTheBlockOnTheLockedCourtAndReturnsIt() {
-        var response = useCase.execute(3L, request("07:00", "09:00", " Mantenimiento "));
+        var response = useCase.execute(CLUB, 3L, request("07:00", "09:00", " Mantenimiento "));
 
         var saved = ArgumentCaptor.forClass(CourtBlock.class);
         verify(blocks).save(saved.capture());
@@ -69,15 +72,15 @@ class CreateBlockUseCaseTest {
 
     @Test
     void aBlankReasonIsStoredAsNull() {
-        assertThat(useCase.execute(3L, request("07:00", "09:00", "  ")).reason()).isNull();
+        assertThat(useCase.execute(CLUB, 3L, request("07:00", "09:00", "  ")).reason()).isNull();
     }
 
     @Test
     void rejectsAnEndNotAfterTheStart() {
-        assertThatThrownBy(() -> useCase.execute(3L, request("09:00", "09:00", null)))
+        assertThatThrownBy(() -> useCase.execute(CLUB, 3L, request("09:00", "09:00", null)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Block end must be after its start");
-        assertThatThrownBy(() -> useCase.execute(3L, request("10:00", "09:00", null)))
+        assertThatThrownBy(() -> useCase.execute(CLUB, 3L, request("10:00", "09:00", null)))
                 .isInstanceOf(IllegalArgumentException.class);
         verify(blocks, never()).save(any());
     }
@@ -87,10 +90,10 @@ class CreateBlockUseCaseTest {
         var endedToday = new CourtBlockRequest(MONDAY, LocalTime.of(8, 0), LocalTime.of(10, 0), null);
         var yesterday = new CourtBlockRequest(MONDAY.minusDays(1), LocalTime.of(18, 0), LocalTime.of(20, 0), null);
 
-        assertThatThrownBy(() -> useCase.execute(3L, endedToday))
+        assertThatThrownBy(() -> useCase.execute(CLUB, 3L, endedToday))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Block 08:00-10:00 on 2026-06-08 is in the past");
-        assertThatThrownBy(() -> useCase.execute(3L, yesterday)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> useCase.execute(CLUB, 3L, yesterday)).isInstanceOf(IllegalArgumentException.class);
         verify(blocks, never()).save(any());
     }
 
@@ -98,7 +101,7 @@ class CreateBlockUseCaseTest {
     void allowsABlockThatHasStartedButNotEnded() {
         var ongoing = new CourtBlockRequest(MONDAY, LocalTime.of(9, 0), LocalTime.of(12, 0), null);
 
-        assertThat(useCase.execute(3L, ongoing).id()).isEqualTo(9L);
+        assertThat(useCase.execute(CLUB, 3L, ongoing).id()).isEqualTo(9L);
     }
 
     @Test
@@ -107,7 +110,7 @@ class CreateBlockUseCaseTest {
         booked.setId(5001L);
         when(bookings.findByCourtIdAndDate(3L, MONDAY.plusDays(1))).thenReturn(List.of(booked));
 
-        assertThatThrownBy(() -> useCase.execute(3L, request("07:00", "08:30", null)))
+        assertThatThrownBy(() -> useCase.execute(CLUB, 3L, request("07:00", "08:30", null)))
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("Block 07:00-08:30 overlaps booking 5001 (08:00-10:00) on court 3");
         verify(blocks, never()).save(any());
@@ -119,14 +122,14 @@ class CreateBlockUseCaseTest {
         Booking adjacent = booking(court, MONDAY.plusDays(1), BookingStatus.CONFIRMED, "09:00-10:00");
         when(bookings.findByCourtIdAndDate(3L, MONDAY.plusDays(1))).thenReturn(List.of(cancelled, adjacent));
 
-        assertThat(useCase.execute(3L, request("07:00", "09:00", null)).id()).isEqualTo(9L);
+        assertThat(useCase.execute(CLUB, 3L, request("07:00", "09:00", null)).id()).isEqualTo(9L);
     }
 
     @Test
     void throwsNotFoundForAMissingCourt() {
-        when(courts.findByIdForUpdate(99L)).thenReturn(Optional.empty());
+        when(courts.findByIdAndClubIdForUpdate(99L, CLUB)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> useCase.execute(99L, request("07:00", "09:00", null)))
+        assertThatThrownBy(() -> useCase.execute(CLUB, 99L, request("07:00", "09:00", null)))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Court 99 not found");
     }

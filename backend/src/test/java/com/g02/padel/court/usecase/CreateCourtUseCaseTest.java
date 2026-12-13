@@ -30,6 +30,9 @@ import org.mockito.quality.Strictness;
 @MockitoSettings(strictness = Strictness.LENIENT)
 class CreateCourtUseCaseTest {
 
+    /** The active club. */
+    private static final Long CLUB = 10L;
+
     @Mock
     private CourtRepository courtRepository;
     @Mock
@@ -38,11 +41,11 @@ class CreateCourtUseCaseTest {
     @InjectMocks
     private CreateCourtUseCase createCourt;
 
-    private final Club barcelona = barcelona();
+    private final Club club = barcelona();
 
     @BeforeEach
     void setUp() {
-        when(clubRepository.defaultClub()).thenReturn(barcelona);
+        when(clubRepository.getReferenceById(CLUB)).thenReturn(club);
         when(courtRepository.save(any(Court.class))).thenAnswer(inv -> {
             Court c = inv.getArgument(0);
             c.setId(7L);
@@ -52,14 +55,14 @@ class CreateCourtUseCaseTest {
 
     @Test
     void createsTheCourtAndReturnsIt() {
-        var response = createCourt.execute(new CourtRequest("Court 7", CourtType.WALL, true, false));
+        var response = createCourt.execute(CLUB, new CourtRequest("Court 7", CourtType.WALL, true, false));
 
         assertThat(response).isEqualTo(new CourtResponse(7L, "Court 7", CourtType.WALL, true, false));
     }
 
     @Test
     void activeDefaultsToTrueWhenOmitted() {
-        createCourt.execute(new CourtRequest("Court 7", CourtType.GLASS, false, null));
+        createCourt.execute(CLUB, new CourtRequest("Court 7", CourtType.GLASS, false, null));
 
         var saved = ArgumentCaptor.forClass(Court.class);
         verify(courtRepository).save(saved.capture());
@@ -67,26 +70,26 @@ class CreateCourtUseCaseTest {
     }
 
     @Test
-    void theCourtBelongsToTheDefaultClub() {
-        createCourt.execute(new CourtRequest("Court 7", CourtType.GLASS, false, null));
+    void theCourtBelongsToTheActiveClub() {
+        createCourt.execute(CLUB, new CourtRequest("Court 7", CourtType.GLASS, false, null));
 
         var saved = ArgumentCaptor.forClass(Court.class);
         verify(courtRepository).save(saved.capture());
-        assertThat(saved.getValue().getClub()).isSameAs(barcelona);
+        assertThat(saved.getValue().getClub()).isSameAs(club);
     }
 
     @Test
     void trimsTheName() {
-        var response = createCourt.execute(new CourtRequest("  Court 7 ", CourtType.GLASS, false, null));
+        var response = createCourt.execute(CLUB, new CourtRequest("  Court 7 ", CourtType.GLASS, false, null));
 
         assertThat(response.name()).isEqualTo("Court 7");
     }
 
     @Test
     void rejectsADuplicateNameIgnoringCase() {
-        when(courtRepository.existsByNameIgnoreCase("court 7")).thenReturn(true);
+        when(courtRepository.existsByClubIdAndNameIgnoreCase(CLUB, "court 7")).thenReturn(true);
 
-        assertThatThrownBy(() -> createCourt.execute(new CourtRequest("court 7", CourtType.GLASS, false, null)))
+        assertThatThrownBy(() -> createCourt.execute(CLUB, new CourtRequest("court 7", CourtType.GLASS, false, null)))
                 .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("court 7");
         verify(courtRepository, never()).save(any());

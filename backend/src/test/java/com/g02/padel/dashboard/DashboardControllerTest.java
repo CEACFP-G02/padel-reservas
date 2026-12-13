@@ -1,5 +1,6 @@
 package com.g02.padel.dashboard;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -8,10 +9,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.g02.padel.club.ActiveClub;
+import com.g02.padel.club.ResolveActiveClub;
 import com.g02.padel.dashboard.dto.DashboardSummaryResponse;
 import com.g02.padel.dashboard.usecase.GetDashboardSummaryUseCase;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -28,6 +32,9 @@ import org.springframework.test.web.servlet.MockMvc;
 @ActiveProfiles("test")
 @WithMockUser(username = "owner@padel.test", roles = "OWNER")
 class DashboardControllerTest {
+
+    /** The active club. */
+    private static final Long CLUB = 10L;
 
     private static final String DOCS_EXAMPLE = """
             {
@@ -46,9 +53,17 @@ class DashboardControllerTest {
     @MockBean
     private GetDashboardSummaryUseCase getDashboardSummary;
 
+    @MockBean
+    private ResolveActiveClub resolveActiveClub;
+
+    @BeforeEach
+    void theActiveClub() {
+        when(resolveActiveClub.execute(any(), any(), any())).thenReturn(new ActiveClub(CLUB));
+    }
+
     @Test
     void ownerGetsTheSummaryInTheDocsShape() throws Exception {
-        when(getDashboardSummary.execute()).thenReturn(new DashboardSummaryResponse(
+        when(getDashboardSummary.execute(CLUB)).thenReturn(new DashboardSummaryResponse(
                 LocalDate.of(2026, 6, 8), 4, 12, 37, new BigDecimal("41.7"), new BigDecimal("192.00")));
 
         mvc.perform(get("/api/v1/dashboard/summary"))
@@ -63,13 +78,13 @@ class DashboardControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.status").value(403))
                 .andExpect(jsonPath("$.path").value("/api/v1/dashboard/summary"));
-        verify(getDashboardSummary, never()).execute();
+        verify(getDashboardSummary, never()).execute(any());
     }
 
     @Test
     @WithAnonymousUser
     void anonymousIsUnauthorized() throws Exception {
         mvc.perform(get("/api/v1/dashboard/summary")).andExpect(status().isUnauthorized());
-        verify(getDashboardSummary, never()).execute();
+        verify(getDashboardSummary, never()).execute(any());
     }
 }

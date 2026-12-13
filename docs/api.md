@@ -8,6 +8,8 @@ REST API consumed by the admin web panel and the mobile app. This document is th
 - **Resources:** plural nouns, kebab-case (`/courts`, `/bookings`, `/court-blocks`).
 - **HTTP verbs:** `GET` (read/list), `POST` (create), `PATCH` (partial update), `PUT` (full replace), `DELETE` (remove).
 - **Auth:** JWT in `Authorization: Bearer <token>`. Roles: `OWNER`, `CLIENT`.
+- **Active club:** every court belongs to a club. The optional `X-Club-Id: <club id>` header says which club a request
+  is about; see *Active club* below.
 - **Content type:** `application/json` (UTF-8).
 - **Dates/times:** ISO 8601 — date `YYYY-MM-DD`, time `HH:mm`, timestamp `YYYY-MM-DDTHH:mm:ssZ`.
 - **Money:** decimal with 2 places, EUR.
@@ -20,6 +22,21 @@ REST API consumed by the admin web panel and the mobile app. This document is th
   { "timestamp": "2026-06-08T07:00:00Z", "status": 404, "error": "Not Found", "message": "Court 12 not found", "path": "/api/v1/courts/12" }
   ```
 - **Status codes:** 200 OK, 201 Created, 204 No Content, 400 Bad Request, 401 Unauthorized, 402 Payment Required (card charge declined), 403 Forbidden, 404 Not Found, 409 Conflict (e.g. slot already booked), 502 Bad Gateway (the payment gateway failed, e.g. a refund).
+
+### Active club — the `X-Club-Id` header
+
+`X-Club-Id` carries the id of one of the clubs of `GET /clubs`. The endpoints that take it only read and write that
+club: a court or block of another club answers `404`, as if it did not exist, and lists and totals leave the other
+clubs out. There is no "all clubs" value.
+
+- **Without the header** the request is about the **default club** — never about all of them.
+- An **OWNER** may use any active club; a **CLIENT** only those they are a member of. This also applies to the default
+  club when the header is missing.
+- `400` if the value is not a number (`"Invalid value 'abc' for X-Club-Id"`). `404` (`"Club 9 not found"`) if the club
+  does not exist, is inactive or, for a CLIENT, is not one of theirs. The club is checked before the role, so a request
+  with both a wrong club and a wrong role is a `404`, not a `403`.
+- **Endpoints that take it:** Courts, Schedule, Availability, Court blocks, Dashboard and Stats. The others ignore it
+  for now: Bookings and Users are not separated by club yet, and Credit packs are those of the default club.
 
 Schema: owned by Flyway (`db/migration`). `V8` adds the `REFUND` credit transaction type and the refund
 recorded on a booking (`refunded_credits`, `refunded_amount`, `refund_reference`, `refunded_at`, all null until a
@@ -73,7 +90,24 @@ Any authenticated user (OWNER or CLIENT) edits **their own** profile; the user i
 
 ---
 
+## Clubs — `/api/v1/clubs`
+
+| Method | Path | Role | Purpose |
+|---|---|---|---|
+| GET | `/clubs` | OWNER, CLIENT | List clubs, by name. OWNER: every club. CLIENT: only the clubs they are a member of |
+
+List — `GET /clubs` → `200`, not paginated:
+```json
+[ { "id": 1, "name": "Barcelona", "active": true }, { "id": 2, "name": "Valencia", "active": true } ]
+```
+Inactive clubs are listed with `active: false`, but cannot be used as the active club (`X-Club-Id` → `404`). A CLIENT
+without clubs gets `[]`.
+
+---
+
 ## Courts — `/api/v1/courts`
+
+These endpoints are about the active club (`X-Club-Id`); `POST` creates the court in it.
 
 | Method | Path | Role | Purpose |
 |---|---|---|---|
@@ -102,8 +136,8 @@ Any authenticated user (OWNER or CLIENT) edits **their own** profile; the user i
   { "status": 400, "error": "Bad Request", "message": "Validation failed", "path": "/api/v1/courts",
     "fieldErrors": { "name": "must not be blank", "type": "must not be null" } }
   ```
-- Court names are unique, compared trimmed and ignoring case (`"Pista 1"` and `" pista 1 "`
-  clash). `POST`/`PATCH` with a name another court already uses → `409`
+- Court names are unique within a club, compared trimmed and ignoring case (`"Pista 1"` and `" pista 1 "`
+  clash). `POST`/`PATCH` with a name another court of the club already uses → `409`
   (`"Court name Pista 1 is already in use"`). Renaming a court to its own name is fine.
 - `PATCH`/`DELETE` of an unknown id → `404`.
 - `DELETE` is a soft delete: the court becomes inactive (`active: false`) and its bookings and
@@ -453,7 +487,7 @@ the booking response of *Bookings*):
 |---|---|---|---|
 | GET | `/dashboard/summary` | OWNER | Today's snapshot: active courts, bookings today and in the next 7 days, today's occupancy and revenue |
 
-Summary — `GET /dashboard/summary` → `200`. No query parameters; a CLIENT gets `403`.
+Summary — `GET /dashboard/summary` → `200`. Every figure is about the active club (`X-Club-Id`). No query parameters; a CLIENT gets `403`.
 ```json
 {
   "date": "2026-06-08",
@@ -465,8 +499,8 @@ Summary — `GET /dashboard/summary` → `200`. No query parameters; a CLIENT ge
 }
 ```
 - `date` (date): today by the server clock — the day the "today" figures refer to.
-- `activeCourts` (integer): courts with `active = true`.
-- `bookingsToday` (integer): `CONFIRMED` bookings dated today, on any court, whether their slots have started or not.
+- `activeCourts` (integer): courts of the active club with `active = true`.
+- `bookingsToday` (integer): `CONFIRMED` bookings dated today, on any court of the club, whether their slots have started or not.
 - `upcomingBookings` (integer): `CONFIRMED` bookings dated in the next 7 days — tomorrow through today + 7
   (today is `bookingsToday`).
 - `occupancyRate` (number, percentage `0`–`100`, one decimal): share of today's bookable slots on active courts
@@ -719,4 +753,4 @@ most recent first (`createdAt` then `id`, descending), refunds included. The ord
 
 ## Out of MVP scope (future resources)
 
-Optional features would add their own resources without changing the above: `/payments`, `/reviews`, `/notifications`, multi-venue (`/venues`). The contract is designed so these extend rather than break it.
+Optional features would add their own resources without changing the above: `/payments`, `/reviews`, `/notifications`. The contract is designed so these extend rather than break it.

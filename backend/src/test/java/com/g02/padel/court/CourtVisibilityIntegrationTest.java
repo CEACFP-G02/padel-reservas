@@ -4,6 +4,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.g02.padel.club.ClubMembership;
+import com.g02.padel.club.ClubMembershipRepository;
 import com.g02.padel.club.ClubRepository;
 import com.g02.padel.shared.enums.CourtType;
 import org.hamcrest.Matchers;
@@ -16,6 +18,9 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+import com.g02.padel.shared.enums.Role;
+import com.g02.padel.user.User;
+import com.g02.padel.user.UserRepository;
 
 /** docs/api.md#courts--apiv1courts: CLIENT sees active courts only; OWNER sees all. */
 @SpringBootTest
@@ -30,12 +35,22 @@ class CourtVisibilityIntegrationTest {
     private CourtRepository courtRepository;
     @Autowired
     private ClubRepository clubs;
+    @Autowired
+    private ClubMembershipRepository memberships;
+    @Autowired
+    private UserRepository users;
 
     private Long activeId;
     private Long inactiveId;
 
     @BeforeEach
     void setUp() {
+        User ana = new User();
+        ana.setEmail("ana@padel.test");
+        ana.setPasswordHash("x");
+        ana.setName("Ana");
+        ana.setRole(Role.CLIENT);
+        memberships.save(ClubMembership.of(users.save(ana), clubs.defaultClub()));
         courtRepository.deleteAllInBatch();
         activeId = courtRepository.save(court("Visible court", true)).getId();
         inactiveId = courtRepository.save(court("Hidden court", false)).getId();

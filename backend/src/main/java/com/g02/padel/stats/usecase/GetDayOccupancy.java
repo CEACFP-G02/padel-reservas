@@ -20,7 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * UC: occupancy of one day, row by row across every active court. Rows are the union of all courts' slot
+ * UC: occupancy of one day, row by row across every active court of a club. Rows are the union of all courts' slot
  * boundaries, so courts with different opening ranges or slot lengths line up; each court shows the state of its
  * schedule slot containing the row ({@code CLOSED} where it has none). Totals count each court's own slots once.
  */
@@ -39,8 +39,8 @@ public class GetDayOccupancy {
     }
 
     @Transactional(readOnly = true)
-    public DayOccupancyResponse execute(LocalDate date) {
-        List<CourtStates> courts = courtRepository.findByActiveTrue().stream()
+    public DayOccupancyResponse execute(Long clubId, LocalDate date) {
+        List<CourtStates> courts = courtRepository.findByClubIdAndActiveTrue(clubId).stream()
                 .sorted(Comparator.comparing(Court::getId))
                 .map(court -> new CourtStates(court, scheduleRepository.findByCourtId(court.getId())
                         .map(schedule -> calculator.statesOf(schedule, date))

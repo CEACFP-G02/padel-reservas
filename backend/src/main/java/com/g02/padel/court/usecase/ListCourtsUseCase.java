@@ -13,8 +13,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * UC: list courts, optionally filtered by type and active flag (null = no filter), paged. Only an OWNER sees
- * inactive courts; for anyone else they are always excluded, whatever the {@code active} filter says.
+ * UC: list the courts of a club, optionally filtered by type and active flag (null = no filter), paged. Only an OWNER
+ * sees inactive courts; for anyone else they are always excluded, whatever the {@code active} filter says.
  */
 @Service
 public class ListCourtsUseCase {
@@ -26,8 +26,8 @@ public class ListCourtsUseCase {
     }
 
     @Transactional(readOnly = true)
-    public Page<CourtResponse> execute(CourtType type, Boolean active, Role viewer, Pageable pageable) {
-        Specification<Court> filter = Specification.where(null);
+    public Page<CourtResponse> execute(Long clubId, CourtType type, Boolean active, Role viewer, Pageable pageable) {
+        Specification<Court> filter = (court, query, cb) -> cb.equal(court.get("club").get("id"), clubId);
         if (type != null) {
             filter = filter.and((court, query, cb) -> cb.equal(court.get("type"), type));
         }

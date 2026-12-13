@@ -18,24 +18,27 @@ import org.junit.jupiter.api.Test;
 
 class RemoveBlockUseCaseTest {
 
+    /** The active club. */
+    private static final Long CLUB = 10L;
+
     private final CourtBlockRepository blocks = mock(CourtBlockRepository.class);
     private final RemoveBlockUseCase useCase = new RemoveBlockUseCase(blocks);
 
     @Test
     void deletesTheBlock() {
         CourtBlock block = block(court(3L, true), MONDAY, "07:00", "09:00");
-        when(blocks.findById(9L)).thenReturn(Optional.of(block));
+        when(blocks.findByIdAndCourtClubId(9L, CLUB)).thenReturn(Optional.of(block));
 
-        useCase.execute(9L);
+        useCase.execute(CLUB, 9L);
 
         verify(blocks).delete(block);
     }
 
     @Test
     void throwsNotFoundForAMissingBlock() {
-        when(blocks.findById(99L)).thenReturn(Optional.empty());
+        when(blocks.findByIdAndCourtClubId(99L, CLUB)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> useCase.execute(99L))
+        assertThatThrownBy(() -> useCase.execute(CLUB, 99L))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Court block 99 not found");
         verify(blocks, never()).delete(any(CourtBlock.class));

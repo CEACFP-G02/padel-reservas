@@ -64,34 +64,34 @@ class ListBlocksUseCaseTest {
 
     @Test
     void listsEveryBlockOfTheCourtByDateAndStart() {
-        assertThat(listBlocks.execute(court.getId(), null, null)).map(this::day).containsExactly(
+        assertThat(listBlocks.execute(clubs.defaultClub().getId(), court.getId(), null, null)).map(this::day).containsExactly(
                 MONDAY.minusDays(30) + " 08:00", MONDAY + " 08:00", MONDAY + " 10:00", MONDAY.plusDays(2) + " 18:00");
-        assertThat(listBlocks.execute(court.getId(), null, null)).allMatch(b -> b.courtId().equals(court.getId()));
+        assertThat(listBlocks.execute(clubs.defaultClub().getId(), court.getId(), null, null)).allMatch(b -> b.courtId().equals(court.getId()));
     }
 
     @Test
     void filtersByAnInclusiveDateRange() {
-        assertThat(listBlocks.execute(court.getId(), MONDAY, MONDAY.plusDays(2))).map(this::day)
+        assertThat(listBlocks.execute(clubs.defaultClub().getId(), court.getId(), MONDAY, MONDAY.plusDays(2))).map(this::day)
                 .containsExactly(MONDAY + " 08:00", MONDAY + " 10:00", MONDAY.plusDays(2) + " 18:00");
-        assertThat(listBlocks.execute(court.getId(), MONDAY, MONDAY)).hasSize(2);
+        assertThat(listBlocks.execute(clubs.defaultClub().getId(), court.getId(), MONDAY, MONDAY)).hasSize(2);
     }
 
     @Test
     void eitherEndOfTheRangeIsOptional() {
-        assertThat(listBlocks.execute(court.getId(), MONDAY.plusDays(1), null)).hasSize(1);
-        assertThat(listBlocks.execute(court.getId(), null, MONDAY.minusDays(1))).hasSize(1);
+        assertThat(listBlocks.execute(clubs.defaultClub().getId(), court.getId(), MONDAY.plusDays(1), null)).hasSize(1);
+        assertThat(listBlocks.execute(clubs.defaultClub().getId(), court.getId(), null, MONDAY.minusDays(1))).hasSize(1);
     }
 
     @Test
     void rejectsFromAfterTo() {
-        assertThatThrownBy(() -> listBlocks.execute(court.getId(), MONDAY, MONDAY.minusDays(1)))
+        assertThatThrownBy(() -> listBlocks.execute(clubs.defaultClub().getId(), court.getId(), MONDAY, MONDAY.minusDays(1)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("from must not be after to");
     }
 
     @Test
     void throwsNotFoundForAMissingCourt() {
-        assertThatThrownBy(() -> listBlocks.execute(987654L, null, null))
+        assertThatThrownBy(() -> listBlocks.execute(clubs.defaultClub().getId(), 987654L, null, null))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Court 987654 not found");
     }

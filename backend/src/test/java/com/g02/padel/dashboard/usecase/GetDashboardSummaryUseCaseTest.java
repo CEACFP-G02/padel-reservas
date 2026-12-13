@@ -34,6 +34,9 @@ import org.junit.jupiter.api.Test;
 
 class GetDashboardSummaryUseCaseTest {
 
+    /** The active club. */
+    private static final Long CLUB = 10L;
+
     private final CourtRepository courts = mock(CourtRepository.class);
     private final ScheduleRepository schedules = mock(ScheduleRepository.class);
     private final BookingRepository bookings = mock(BookingRepository.class);
@@ -49,26 +52,26 @@ class GetDashboardSummaryUseCaseTest {
 
     @BeforeEach
     void nothingByDefault() {
-        when(courts.findByActiveTrue()).thenReturn(List.of());
-        when(bookings.findByDateBetween(any(), any())).thenReturn(List.of());
+        when(courts.findByClubIdAndActiveTrue(CLUB)).thenReturn(List.of());
+        when(bookings.findByCourtClubIdAndDateBetween(any(), any(), any())).thenReturn(List.of());
     }
 
     @Test
     void summarisesTodayFromCourtsBookingsAndOccupancy() {
-        when(courts.findByActiveTrue()).thenReturn(List.of(central, side));
+        when(courts.findByClubIdAndActiveTrue(CLUB)).thenReturn(List.of(central, side));
         when(schedules.findByCourtId(1L)).thenReturn(Optional.of(centralSchedule));
         when(schedules.findByCourtId(2L)).thenReturn(Optional.empty());
         when(calculator.occupancyOf(centralSchedule, MONDAY)).thenReturn(new DayOccupancy(6, 2));
-        when(bookings.findByDateBetween(MONDAY, MONDAY)).thenReturn(List.of(
+        when(bookings.findByCourtClubIdAndDateBetween(CLUB, MONDAY, MONDAY)).thenReturn(List.of(
                 booking(central, MONDAY, BookingStatus.CONFIRMED, "16.00", "16.50"),
                 booking(central, MONDAY, BookingStatus.CANCELLED, "20.00"),
                 booking(retired, MONDAY, BookingStatus.CONFIRMED, "12.00")));
-        when(bookings.findByDateBetween(MONDAY.plusDays(1), MONDAY.plusDays(7))).thenReturn(List.of(
+        when(bookings.findByCourtClubIdAndDateBetween(CLUB, MONDAY.plusDays(1), MONDAY.plusDays(7))).thenReturn(List.of(
                 booking(central, MONDAY.plusDays(1), BookingStatus.CONFIRMED, "16.00"),
                 booking(side, MONDAY.plusDays(7), BookingStatus.CONFIRMED, "16.00"),
                 booking(side, MONDAY.plusDays(3), BookingStatus.CANCELLED, "16.00")));
 
-        DashboardSummaryResponse summary = useCase.execute();
+        DashboardSummaryResponse summary = useCase.execute(CLUB);
 
         assertThat(summary).isEqualTo(new DashboardSummaryResponse(
                 MONDAY, 2, 2, 2, new BigDecimal("33.3"), new BigDecimal("44.50")));
@@ -76,31 +79,31 @@ class GetDashboardSummaryUseCaseTest {
 
     @Test
     void occupancyAggregatesTheSlotsOfEveryActiveCourtWithASchedule() {
-        when(courts.findByActiveTrue()).thenReturn(List.of(central, side));
+        when(courts.findByClubIdAndActiveTrue(CLUB)).thenReturn(List.of(central, side));
         when(schedules.findByCourtId(1L)).thenReturn(Optional.of(centralSchedule));
         when(schedules.findByCourtId(2L)).thenReturn(Optional.of(sideSchedule));
         when(calculator.occupancyOf(centralSchedule, MONDAY)).thenReturn(new DayOccupancy(6, 1));
         when(calculator.occupancyOf(sideSchedule, MONDAY)).thenReturn(new DayOccupancy(3, 3));
 
         // (1 + 3) booked of (6 + 3) bookable
-        assertThat(useCase.execute().occupancyRate()).isEqualTo(new BigDecimal("44.4"));
+        assertThat(useCase.execute(CLUB).occupancyRate()).isEqualTo(new BigDecimal("44.4"));
     }
 
     @Test
     void roundsTheOccupancyHalfUpToOneDecimal() {
-        when(courts.findByActiveTrue()).thenReturn(List.of(central));
+        when(courts.findByClubIdAndActiveTrue(CLUB)).thenReturn(List.of(central));
         when(schedules.findByCourtId(1L)).thenReturn(Optional.of(centralSchedule));
         when(calculator.occupancyOf(centralSchedule, MONDAY)).thenReturn(new DayOccupancy(3, 2));
 
-        assertThat(useCase.execute().occupancyRate()).isEqualTo(new BigDecimal("66.7"));
+        assertThat(useCase.execute(CLUB).occupancyRate()).isEqualTo(new BigDecimal("66.7"));
     }
 
     @Test
     void anEmptyDayIsAllZeroesWithoutDividingByZero() {
-        when(courts.findByActiveTrue()).thenReturn(List.of(side));
+        when(courts.findByClubIdAndActiveTrue(CLUB)).thenReturn(List.of(side));
         when(schedules.findByCourtId(2L)).thenReturn(Optional.empty());
 
-        DashboardSummaryResponse summary = useCase.execute();
+        DashboardSummaryResponse summary = useCase.execute(CLUB);
 
         assertThat(summary).isEqualTo(new DashboardSummaryResponse(
                 MONDAY, 1, 0, 0, new BigDecimal("0.0"), new BigDecimal("0.00")));
@@ -112,8 +115,8 @@ class GetDashboardSummaryUseCaseTest {
         var later = new GetDashboardSummaryUseCase(courts, schedules, bookings, calculator,
                 clockAt(LocalDate.of(2026, 6, 20), "23:59"));
 
-        assertThat(later.execute().date()).isEqualTo(LocalDate.of(2026, 6, 20));
-        verify(bookings).findByDateBetween(LocalDate.of(2026, 6, 21), LocalDate.of(2026, 6, 27));
+        assertThat(later.execute(CLUB).date()).isEqualTo(LocalDate.of(2026, 6, 20));
+        verify(bookings).findByCourtClubIdAndDateBetween(CLUB, LocalDate.of(2026, 6, 21), LocalDate.of(2026, 6, 27));
     }
 
     /** A booking with one 1-hour slot per given price snapshot. */

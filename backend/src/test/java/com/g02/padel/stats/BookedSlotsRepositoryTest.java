@@ -79,7 +79,7 @@ class BookedSlotsRepositoryTest {
 
     @Test
     void countsNonCancelledBookingSlotsPerDateOfActiveCourts() {
-        assertThat(repository.countActiveCourtsPerDate(DAY_1, DAY_2)).containsExactly(
+        assertThat(repository.countActiveCourtsPerDate(clubs.defaultClub().getId(), DAY_1, DAY_2)).containsExactly(
                 new DailyBookedSlots(DAY_1, 4), new DailyBookedSlots(DAY_2, 1));
     }
 
@@ -93,7 +93,7 @@ class BookedSlotsRepositoryTest {
 
     @Test
     void returnsNothingForAnEmptyRange() {
-        assertThat(repository.countActiveCourtsPerDate(DAY_1.minusDays(10), DAY_1.minusDays(1))).isEmpty();
+        assertThat(repository.countActiveCourtsPerDate(clubs.defaultClub().getId(), DAY_1.minusDays(10), DAY_1.minusDays(1))).isEmpty();
     }
 
     private Court court(boolean isActive) {

@@ -53,31 +53,31 @@ class ListCourtsUseCaseTest {
 
     @Test
     void ownerSeesEveryCourtWithoutFilters() {
-        assertThat(listCourts.execute(null, null, Role.OWNER, BY_NAME).map(CourtResponse::name))
+        assertThat(listCourts.execute(clubs.defaultClub().getId(), null, null, Role.OWNER, BY_NAME).map(CourtResponse::name))
                 .containsExactly("A glass indoor", "B glass outdoor", "C wall", "D glass inactive");
     }
 
     @Test
     void filtersByType() {
-        assertThat(listCourts.execute(CourtType.WALL, null, Role.OWNER, BY_NAME).map(CourtResponse::name))
+        assertThat(listCourts.execute(clubs.defaultClub().getId(), CourtType.WALL, null, Role.OWNER, BY_NAME).map(CourtResponse::name))
                 .containsExactly("C wall");
     }
 
     @Test
     void ownerFiltersByActive() {
-        assertThat(listCourts.execute(null, false, Role.OWNER, BY_NAME).map(CourtResponse::name))
+        assertThat(listCourts.execute(clubs.defaultClub().getId(), null, false, Role.OWNER, BY_NAME).map(CourtResponse::name))
                 .containsExactly("D glass inactive");
     }
 
     @Test
     void combinesFilters() {
-        assertThat(listCourts.execute(CourtType.GLASS, true, Role.OWNER, BY_NAME).map(CourtResponse::name))
+        assertThat(listCourts.execute(clubs.defaultClub().getId(), CourtType.GLASS, true, Role.OWNER, BY_NAME).map(CourtResponse::name))
                 .containsExactly("A glass indoor", "B glass outdoor");
     }
 
     @Test
     void pagesTheResult() {
-        var page = listCourts.execute(null, null, Role.OWNER, PageRequest.of(1, 3, Sort.by("name")));
+        var page = listCourts.execute(clubs.defaultClub().getId(), null, null, Role.OWNER, PageRequest.of(1, 3, Sort.by("name")));
 
         assertThat(page.getTotalElements()).isEqualTo(4);
         assertThat(page.getTotalPages()).isEqualTo(2);
@@ -86,24 +86,24 @@ class ListCourtsUseCaseTest {
 
     @Test
     void clientSeesOnlyActiveCourts() {
-        assertThat(listCourts.execute(null, null, Role.CLIENT, BY_NAME).map(CourtResponse::name))
+        assertThat(listCourts.execute(clubs.defaultClub().getId(), null, null, Role.CLIENT, BY_NAME).map(CourtResponse::name))
                 .containsExactly("A glass indoor", "B glass outdoor", "C wall");
     }
 
     @Test
     void clientCannotRevealInactiveCourtsWithTheActiveFilter() {
-        assertThat(listCourts.execute(null, false, Role.CLIENT, BY_NAME)).isEmpty();
+        assertThat(listCourts.execute(clubs.defaultClub().getId(), null, false, Role.CLIENT, BY_NAME)).isEmpty();
     }
 
     @Test
     void clientFiltersStillApplyOnTopOfActiveOnly() {
-        assertThat(listCourts.execute(CourtType.GLASS, null, Role.CLIENT, BY_NAME).map(CourtResponse::name))
+        assertThat(listCourts.execute(clubs.defaultClub().getId(), CourtType.GLASS, null, Role.CLIENT, BY_NAME).map(CourtResponse::name))
                 .containsExactly("A glass indoor", "B glass outdoor");
     }
 
     @Test
     void clientPageTotalsExcludeInactiveCourts() {
-        var page = listCourts.execute(null, null, Role.CLIENT, PageRequest.of(0, 2, Sort.by("name")));
+        var page = listCourts.execute(clubs.defaultClub().getId(), null, null, Role.CLIENT, PageRequest.of(0, 2, Sort.by("name")));
 
         assertThat(page.getTotalElements()).isEqualTo(3);
         assertThat(page.getTotalPages()).isEqualTo(2);

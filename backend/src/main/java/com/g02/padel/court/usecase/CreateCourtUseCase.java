@@ -10,7 +10,7 @@ import com.g02.padel.shared.exception.ConflictException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** UC: owner creates a court, in the default club. Names are unique, ignoring case. */
+/** UC: owner creates a court, in a club. Names are unique within it, ignoring case. */
 @Service
 public class CreateCourtUseCase {
 
@@ -23,13 +23,13 @@ public class CreateCourtUseCase {
     }
 
     @Transactional
-    public CourtResponse execute(CourtRequest request) {
+    public CourtResponse execute(Long clubId, CourtRequest request) {
         String name = request.name().trim();
-        if (courtRepository.existsByNameIgnoreCase(name)) {
+        if (courtRepository.existsByClubIdAndNameIgnoreCase(clubId, name)) {
             throw new ConflictException("Court name " + name + " is already in use");
         }
         var court = new Court();
-        court.setClub(clubRepository.defaultClub());
+        court.setClub(clubRepository.getReferenceById(clubId));
         court.setName(name);
         court.setType(request.type());
         court.setIndoor(request.indoor());

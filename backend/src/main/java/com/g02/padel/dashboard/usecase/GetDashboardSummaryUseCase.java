@@ -19,8 +19,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * UC (owner): today's KPIs — active courts, CONFIRMED bookings today and in the next 7 days, today's occupancy of
- * the active courts and the revenue booked today (sum of slot price snapshots).
+ * UC (owner): today's KPIs of a club — active courts, CONFIRMED bookings today and in the next 7 days, today's
+ * occupancy of the active courts and the revenue booked today (sum of slot price snapshots).
  */
 @Service
 public class GetDashboardSummaryUseCase {
@@ -44,11 +44,11 @@ public class GetDashboardSummaryUseCase {
     }
 
     @Transactional(readOnly = true)
-    public DashboardSummaryResponse execute() {
+    public DashboardSummaryResponse execute(Long clubId) {
         LocalDate today = LocalDate.now(clock);
-        List<Court> activeCourts = courtRepository.findByActiveTrue();
-        List<Booking> confirmedToday = confirmedBetween(today, today);
-        long upcoming = confirmedBetween(today.plusDays(1), today.plusDays(UPCOMING_DAYS)).size();
+        List<Court> activeCourts = courtRepository.findByClubIdAndActiveTrue(clubId);
+        List<Booking> confirmedToday = confirmedBetween(clubId, today, today);
+        long upcoming = confirmedBetween(clubId, today.plusDays(1), today.plusDays(UPCOMING_DAYS)).size();
         BigDecimal revenue = confirmedToday.stream()
                 .flatMap(b -> b.getSlots().stream())
                 .map(BookingSlot::getPrice)
@@ -59,8 +59,8 @@ public class GetDashboardSummaryUseCase {
                 occupancyRate(activeCourts, today), revenue);
     }
 
-    private List<Booking> confirmedBetween(LocalDate from, LocalDate to) {
-        return bookingRepository.findByDateBetween(from, to).stream()
+    private List<Booking> confirmedBetween(Long clubId, LocalDate from, LocalDate to) {
+        return bookingRepository.findByCourtClubIdAndDateBetween(clubId, from, to).stream()
                 .filter(b -> b.getStatus() == BookingStatus.CONFIRMED)
                 .toList();
     }

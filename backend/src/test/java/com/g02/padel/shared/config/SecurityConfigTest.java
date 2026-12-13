@@ -44,7 +44,7 @@ class SecurityConfigTest {
         mvc.perform(options("/api/v1/courts")
                         .header("Origin", origin)
                         .header("Access-Control-Request-Method", "GET")
-                        .header("Access-Control-Request-Headers", "Authorization"))
+                        .header("Access-Control-Request-Headers", "Authorization, X-Club-Id"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Access-Control-Allow-Origin", origin));
     }

@@ -17,11 +17,13 @@ public interface BookedSlotsRepository extends Repository<BookingSlot, Long> {
             SELECT new com.g02.padel.stats.DailyBookedSlots(b.date, COUNT(s))
             FROM BookingSlot s JOIN s.booking b
             WHERE b.status <> com.g02.padel.shared.enums.BookingStatus.CANCELLED
+              AND b.court.club.id = :clubId
               AND b.court.active = true
               AND b.date BETWEEN :from AND :to
             GROUP BY b.date
             ORDER BY b.date""")
-    List<DailyBookedSlots> countActiveCourtsPerDate(@Param("from") LocalDate from, @Param("to") LocalDate to);
+    List<DailyBookedSlots> countActiveCourtsPerDate(@Param("clubId") Long clubId, @Param("from") LocalDate from,
+                                                    @Param("to") LocalDate to);
 
     @Query("""
             SELECT new com.g02.padel.stats.DailyBookedSlots(b.date, COUNT(s))

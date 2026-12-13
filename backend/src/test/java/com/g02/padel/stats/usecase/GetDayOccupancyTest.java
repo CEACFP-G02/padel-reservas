@@ -30,6 +30,9 @@ import org.junit.jupiter.api.Test;
 /** docs/api.md, "Stats": GET /stats/occupancy/day. The real slot calculator runs over mocked repositories. */
 class GetDayOccupancyTest {
 
+    /** The active club. */
+    private static final Long CLUB = 10L;
+
     private final CourtRepository courts = mock(CourtRepository.class);
     private final ScheduleRepository schedules = mock(ScheduleRepository.class);
     private final BookingRepository bookings = mock(BookingRepository.class);
@@ -49,7 +52,7 @@ class GetDayOccupancyTest {
     @BeforeEach
     void setUp() {
         // PC-02 is listed first: courts are ordered by id in every row.
-        when(courts.findByActiveTrue()).thenReturn(List.of(b, a, c));
+        when(courts.findByClubIdAndActiveTrue(CLUB)).thenReturn(List.of(b, a, c));
         // PC-01: 60-minute slots 08–10 and 12–13. PC-02: one 90-minute slot 08:30–10:00. PE-03: no schedule.
         when(schedules.findByCourtId(1L)).thenReturn(Optional.of(schedule(a, 60, "16.00",
                 hours(DayOfWeek.MONDAY, "08:00", "10:00"), hours(DayOfWeek.MONDAY, "12:00", "13:00"))));
@@ -69,7 +72,7 @@ class GetDayOccupancyTest {
 
     @Test
     void rowsAreTheUnionOfEveryCourtsSlotBoundariesWithoutRowsWhereEveryCourtIsClosed() {
-        DayOccupancyResponse day = useCase.execute(MONDAY);
+        DayOccupancyResponse day = useCase.execute(CLUB, MONDAY);
 
         assertThat(day.date()).isEqualTo(MONDAY);
         assertThat(day.slots()).extracting(GetDayOccupancyTest::render).containsExactly(
@@ -82,7 +85,7 @@ class GetDayOccupancyTest {
 
     @Test
     void totalsCountEachCourtsOwnSlotsOnceWithTheOccupancyRules() {
-        DayOccupancyResponse day = useCase.execute(MONDAY);
+        DayOccupancyResponse day = useCase.execute(CLUB, MONDAY);
 
         // PC-01: 3 slots, 1 booked (the cancelled one is free); PC-02: its only slot is blocked.
         assertThat(day.totalAvailable()).isEqualTo(3);
@@ -91,9 +94,9 @@ class GetDayOccupancyTest {
 
     @Test
     void aDayWithoutCourtsHasNoRows() {
-        when(courts.findByActiveTrue()).thenReturn(List.of());
+        when(courts.findByClubIdAndActiveTrue(CLUB)).thenReturn(List.of());
 
-        DayOccupancyResponse day = useCase.execute(MONDAY);
+        DayOccupancyResponse day = useCase.execute(CLUB, MONDAY);
 
         assertThat(day.slots()).isEmpty();
         assertThat(day.totalAvailable()).isZero();
@@ -102,7 +105,7 @@ class GetDayOccupancyTest {
 
     @Test
     void aClosedDayHasNoRows() {
-        DayOccupancyResponse tuesday = useCase.execute(MONDAY.plusDays(1));
+        DayOccupancyResponse tuesday = useCase.execute(CLUB, MONDAY.plusDays(1));
 
         assertThat(tuesday.slots()).isEmpty();
     }

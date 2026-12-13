@@ -13,7 +13,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** UC (owner): list the blocks of a court, optionally within an inclusive date range, by date and start. */
+/** UC (owner): list the blocks of a court of a club, optionally within an inclusive date range, by date and start. */
 @Service
 public class ListBlocksUseCase {
 
@@ -26,11 +26,11 @@ public class ListBlocksUseCase {
     }
 
     @Transactional(readOnly = true)
-    public List<CourtBlockResponse> execute(Long courtId, LocalDate from, LocalDate to) {
+    public List<CourtBlockResponse> execute(Long clubId, Long courtId, LocalDate from, LocalDate to) {
         if (from != null && to != null && from.isAfter(to)) {
             throw new IllegalArgumentException("from must not be after to");
         }
-        if (!courtRepository.existsById(courtId)) {
+        if (!courtRepository.existsByIdAndClubId(courtId, clubId)) {
             throw NotFoundException.of("Court", courtId);
         }
         Specification<CourtBlock> filter = (block, query, cb) -> cb.equal(block.get("court").get("id"), courtId);

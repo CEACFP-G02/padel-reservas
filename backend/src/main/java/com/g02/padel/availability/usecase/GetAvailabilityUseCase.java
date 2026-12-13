@@ -24,7 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * UC: slots of a date with at least {@code courts} free active courts (computed, never stored).
+ * UC: slots of a date with at least {@code courts} free active courts of a club (computed, never stored).
  * If there are none, proposes the days with such a slot in {@code [max(today, date − N), date + N]}.
  */
 @Service
@@ -49,7 +49,7 @@ public class GetAvailabilityUseCase {
     }
 
     @Transactional(readOnly = true)
-    public AvailabilityResponse execute(LocalDate date, int courts) {
+    public AvailabilityResponse execute(Long clubId, LocalDate date, int courts) {
         LocalDate today = LocalDate.now(clock);
         if (date.isBefore(today)) {
             throw new IllegalArgumentException("date must be today or later");
@@ -57,7 +57,7 @@ public class GetAvailabilityUseCase {
         if (courts < 1) {
             throw new IllegalArgumentException("courts must be at least 1");
         }
-        List<Schedule> scheduled = courtRepository.findByActiveTrue().stream()
+        List<Schedule> scheduled = courtRepository.findByClubIdAndActiveTrue(clubId).stream()
                 .sorted(Comparator.comparing(Court::getId))
                 .map(court -> scheduleRepository.findByCourtId(court.getId()))
                 .flatMap(Optional::stream)

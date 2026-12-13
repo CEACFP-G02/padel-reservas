@@ -14,5 +14,5 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
 
     boolean existsByUserId(Long userId);
 
-    List<Booking> findByDateBetween(LocalDate from, LocalDate to);
+    List<Booking> findByCourtClubIdAndDateBetween(Long clubId, LocalDate from, LocalDate to);
 }

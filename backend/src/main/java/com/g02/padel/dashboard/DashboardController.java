@@ -1,5 +1,6 @@
 package com.g02.padel.dashboard;
 
+import com.g02.padel.club.ActiveClub;
 import com.g02.padel.dashboard.dto.DashboardSummaryResponse;
 import com.g02.padel.dashboard.usecase.GetDashboardSummaryUseCase;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -19,7 +20,7 @@ public class DashboardController {
     }
 
     @GetMapping("/summary")
-    public DashboardSummaryResponse summary() {
-        return getDashboardSummary.execute();
+    public DashboardSummaryResponse summary(ActiveClub club) {
+        return getDashboardSummary.execute(club.id());
     }
 }

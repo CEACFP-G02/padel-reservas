@@ -20,6 +20,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class GetCourtUseCaseTest {
 
+    /** The active club. */
+    private static final Long CLUB = 10L;
+
     @Mock
     private CourtRepository courtRepository;
 
@@ -28,41 +31,41 @@ class GetCourtUseCaseTest {
 
     @Test
     void ownerGetsAnActiveCourt() {
-        when(courtRepository.findById(3L)).thenReturn(Optional.of(court(3L, "Court 3", CourtType.GLASS, true, true)));
+        when(courtRepository.findByIdAndClubId(3L, CLUB)).thenReturn(Optional.of(court(3L, "Court 3", CourtType.GLASS, true, true)));
 
-        assertThat(getCourt.execute(3L, Role.OWNER))
+        assertThat(getCourt.execute(CLUB, 3L, Role.OWNER))
                 .isEqualTo(new CourtResponse(3L, "Court 3", CourtType.GLASS, true, true));
     }
 
     @Test
     void ownerGetsAnInactiveCourt() {
-        when(courtRepository.findById(4L)).thenReturn(Optional.of(court(4L, "Court 4", CourtType.WALL, false, false)));
+        when(courtRepository.findByIdAndClubId(4L, CLUB)).thenReturn(Optional.of(court(4L, "Court 4", CourtType.WALL, false, false)));
 
-        assertThat(getCourt.execute(4L, Role.OWNER))
+        assertThat(getCourt.execute(CLUB, 4L, Role.OWNER))
                 .isEqualTo(new CourtResponse(4L, "Court 4", CourtType.WALL, false, false));
     }
 
     @Test
     void clientGetsAnActiveCourt() {
-        when(courtRepository.findById(3L)).thenReturn(Optional.of(court(3L, "Court 3", CourtType.GLASS, true, true)));
+        when(courtRepository.findByIdAndClubId(3L, CLUB)).thenReturn(Optional.of(court(3L, "Court 3", CourtType.GLASS, true, true)));
 
-        assertThat(getCourt.execute(3L, Role.CLIENT).id()).isEqualTo(3L);
+        assertThat(getCourt.execute(CLUB, 3L, Role.CLIENT).id()).isEqualTo(3L);
     }
 
     @Test
     void anInactiveCourtIsNotFoundForAClient() {
-        when(courtRepository.findById(4L)).thenReturn(Optional.of(court(4L, "Court 4", CourtType.WALL, false, false)));
+        when(courtRepository.findByIdAndClubId(4L, CLUB)).thenReturn(Optional.of(court(4L, "Court 4", CourtType.WALL, false, false)));
 
-        assertThatThrownBy(() -> getCourt.execute(4L, Role.CLIENT))
+        assertThatThrownBy(() -> getCourt.execute(CLUB, 4L, Role.CLIENT))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Court 4 not found");
     }
 
     @Test
     void throwsNotFoundForAMissingCourt() {
-        when(courtRepository.findById(99L)).thenReturn(Optional.empty());
+        when(courtRepository.findByIdAndClubId(99L, CLUB)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> getCourt.execute(99L, Role.OWNER))
+        assertThatThrownBy(() -> getCourt.execute(CLUB, 99L, Role.OWNER))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Court 99 not found");
     }

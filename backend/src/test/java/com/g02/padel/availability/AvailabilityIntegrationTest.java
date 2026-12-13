@@ -68,7 +68,13 @@ class AvailabilityIntegrationTest {
     private Court second;
 
     @BeforeEach
-    void twoCourtsOpenFromEightToEleven() {
+    void setUp() {
+        User ana = new User();
+        ana.setEmail("ana@padel.test");
+        ana.setPasswordHash("x");
+        ana.setName("Ana");
+        ana.setRole(Role.CLIENT);
+        memberships.save(ClubMembership.of(userRepository.save(ana), clubs.defaultClub()));
         // Courts left by other tests must not take part in the club-wide search.
         courtRepository.findAll().forEach(c -> c.setActive(false));
         first = courtOpenOn(DATE, "08:00", "11:00");

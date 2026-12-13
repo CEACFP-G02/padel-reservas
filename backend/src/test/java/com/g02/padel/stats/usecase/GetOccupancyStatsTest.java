@@ -36,6 +36,9 @@ import org.junit.jupiter.api.Test;
 /** docs/api.md, "Stats": GET /stats/occupancy. The real slot calculator runs over mocked repositories. */
 class GetOccupancyStatsTest {
 
+    /** The active club. */
+    private static final Long CLUB = 10L;
+
     private static final LocalDate TUESDAY = MONDAY.plusDays(1);
     private static final LocalDate WEDNESDAY = MONDAY.plusDays(2);
 
@@ -57,12 +60,12 @@ class GetOccupancyStatsTest {
 
     @BeforeEach
     void setUp() {
-        when(courts.findByActiveTrue()).thenReturn(List.of(central, side));
-        when(courts.findById(1L)).thenReturn(Optional.of(central));
+        when(courts.findByClubIdAndActiveTrue(CLUB)).thenReturn(List.of(central, side));
+        when(courts.findByIdAndClubId(1L, CLUB)).thenReturn(Optional.of(central));
         when(schedules.findByCourtId(1L)).thenReturn(Optional.of(centralSchedule));
         when(schedules.findByCourtId(2L)).thenReturn(Optional.of(sideSchedule));
         when(blocks.findByCourtIdAndDateBetween(any(), any(), any())).thenReturn(List.of());
-        when(booked.countActiveCourtsPerDate(any(), any())).thenReturn(List.of());
+        when(booked.countActiveCourtsPerDate(any(), any(), any())).thenReturn(List.of());
         when(booked.countCourtPerDate(any(), any(), any())).thenReturn(List.of());
     }
 
@@ -72,9 +75,9 @@ class GetOccupancyStatsTest {
 
     @Test
     void groupsByDayWithEveryDayOfTheRangeZerosIncluded() {
-        when(booked.countActiveCourtsPerDate(MONDAY, WEDNESDAY)).thenReturn(List.of(new DailyBookedSlots(MONDAY, 2)));
+        when(booked.countActiveCourtsPerDate(CLUB, MONDAY, WEDNESDAY)).thenReturn(List.of(new DailyBookedSlots(MONDAY, 2)));
 
-        OccupancyStatsResponse stats = useCase.execute(MONDAY, WEDNESDAY, "day", null);
+        OccupancyStatsResponse stats = useCase.execute(CLUB, MONDAY, WEDNESDAY, "day", null);
 
         assertThat(stats.groupBy()).isEqualTo("day");
         assertThat(stats.from()).isEqualTo(MONDAY);
@@ -87,7 +90,7 @@ class GetOccupancyStatsTest {
 
     @Test
     void listsEveryDayOfAMonthInOrder() {
-        List<OccupancyItem> items = useCase.execute(LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 30), "day", null)
+        List<OccupancyItem> items = useCase.execute(CLUB, LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 30), "day", null)
                 .items();
 
         assertThat(items).hasSize(30);
@@ -99,11 +102,11 @@ class GetOccupancyStatsTest {
     void groupsByMonthCountingWeekdaysArithmeticallyAndOnlyTheDaysInsideTheRange() {
         // 8–30 June: Mondays 8, 15, 22, 29 and Tuesdays 9, 16, 23, 30. July: 4 Mondays, 4 Tuesdays.
         LocalDate to = LocalDate.of(2026, 7, 31);
-        when(booked.countActiveCourtsPerDate(MONDAY, to)).thenReturn(List.of(
+        when(booked.countActiveCourtsPerDate(CLUB, MONDAY, to)).thenReturn(List.of(
                 new DailyBookedSlots(MONDAY, 2), new DailyBookedSlots(LocalDate.of(2026, 6, 15), 1),
                 new DailyBookedSlots(LocalDate.of(2026, 7, 6), 3)));
 
-        assertThat(useCase.execute(MONDAY, to, "month", null).items()).containsExactly(
+        assertThat(useCase.execute(CLUB, MONDAY, to, "month", null).items()).containsExactly(
                 item("2026-06", 4 * 5 + 4 * 2, 3, 0.107),
                 item("2026-07", 4 * 5 + 4 * 2, 3, 0.107));
     }
@@ -114,7 +117,7 @@ class GetOccupancyStatsTest {
                 .thenReturn(List.of(block(central, MONDAY, "09:00", "10:30")));
         when(blocks.findByCourtIdAndDate(1L, MONDAY)).thenReturn(List.of(block(central, MONDAY, "09:00", "10:30")));
 
-        assertThat(useCase.execute(MONDAY, MONDAY, "day", null).items())
+        assertThat(useCase.execute(CLUB, MONDAY, MONDAY, "day", null).items())
                 .containsExactly(item("2026-06-08", 1 + 2, 0, 0.0));
     }
 
@@ -123,20 +126,20 @@ class GetOccupancyStatsTest {
         when(schedules.findByCourtId(1L)).thenReturn(Optional.empty());
         when(schedules.findByCourtId(2L)).thenReturn(Optional.empty());
 
-        assertThat(useCase.execute(MONDAY, TUESDAY, "month", null).items())
+        assertThat(useCase.execute(CLUB, MONDAY, TUESDAY, "month", null).items())
                 .containsExactly(item("2026-06", 0, 0, 0.0));
     }
 
     @Test
     void oneCourtOnlyWithCourtIdEvenIfInactive() {
         Court inactive = court(1L, false);
-        when(courts.findById(1L)).thenReturn(Optional.of(inactive));
+        when(courts.findByIdAndClubId(1L, CLUB)).thenReturn(Optional.of(inactive));
         when(booked.countCourtPerDate(1L, MONDAY, TUESDAY)).thenReturn(List.of(new DailyBookedSlots(MONDAY, 1)));
 
-        assertThat(useCase.execute(MONDAY, TUESDAY, "day", 1L).items()).containsExactly(
+        assertThat(useCase.execute(CLUB, MONDAY, TUESDAY, "day", 1L).items()).containsExactly(
                 item("2026-06-08", 3, 1, 0.333),
                 item("2026-06-09", 0, 0, 0.0));
-        verify(booked, never()).countActiveCourtsPerDate(any(), any());
+        verify(booked, never()).countActiveCourtsPerDate(any(), any(), any());
     }
 
     @Test
@@ -144,7 +147,7 @@ class GetOccupancyStatsTest {
         when(booked.countCourtPerDate(1L, MONDAY, MONDAY.plusDays(7))).thenReturn(List.of(
                 new DailyBookedSlots(MONDAY, 2), new DailyBookedSlots(MONDAY.plusDays(7), 9)));
 
-        assertThat(useCase.execute(MONDAY, MONDAY.plusDays(7), "day", 1L).items())
+        assertThat(useCase.execute(CLUB, MONDAY, MONDAY.plusDays(7), "day", 1L).items())
                 .filteredOn(i -> i.availableSlots() > 0)
                 .containsExactly(item("2026-06-08", 3, 2, 0.667), item("2026-06-15", 3, 9, 1.0));
     }
@@ -166,7 +169,7 @@ class GetOccupancyStatsTest {
 
     @Test
     void rejectsFromAfterTo() {
-        assertThatThrownBy(() -> useCase.execute(TUESDAY, MONDAY, "day", null))
+        assertThatThrownBy(() -> useCase.execute(CLUB, TUESDAY, MONDAY, "day", null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("from must not be after to");
     }
@@ -175,24 +178,24 @@ class GetOccupancyStatsTest {
     void acceptsUpTo24MonthsAndRejectsLongerRanges() {
         LocalDate from = LocalDate.of(2024, 11, 1);
 
-        assertThat(useCase.execute(from, LocalDate.of(2026, 10, 31), "month", null).items()).hasSize(24);
-        assertThatThrownBy(() -> useCase.execute(from, LocalDate.of(2026, 11, 1), "month", null))
+        assertThat(useCase.execute(CLUB, from, LocalDate.of(2026, 10, 31), "month", null).items()).hasSize(24);
+        assertThatThrownBy(() -> useCase.execute(CLUB, from, LocalDate.of(2026, 11, 1), "month", null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("The range must not exceed 24 months");
     }
 
     @Test
     void rejectsAnUnknownGroupBy() {
-        assertThatThrownBy(() -> useCase.execute(MONDAY, TUESDAY, "week", null))
+        assertThatThrownBy(() -> useCase.execute(CLUB, MONDAY, TUESDAY, "week", null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("groupBy must be day or month");
     }
 
     @Test
     void rejectsAnUnknownCourt() {
-        when(courts.findById(99L)).thenReturn(Optional.empty());
+        when(courts.findByIdAndClubId(99L, CLUB)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> useCase.execute(MONDAY, TUESDAY, "day", 99L))
+        assertThatThrownBy(() -> useCase.execute(CLUB, MONDAY, TUESDAY, "day", 99L))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Court 99 not found");
     }

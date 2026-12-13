@@ -35,6 +35,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class UpdateScheduleUseCaseTest {
 
+    /** The active club. */
+    private static final Long CLUB = 10L;
+
     @Mock
     private ScheduleRepository scheduleRepository;
     @Mock
@@ -50,11 +53,11 @@ class UpdateScheduleUseCaseTest {
     @Test
     void createsTheScheduleTheFirstTime() {
         var court = court(3, true);
-        when(courtRepository.findById(3L)).thenReturn(Optional.of(court));
+        when(courtRepository.findByIdAndClubId(3L, CLUB)).thenReturn(Optional.of(court));
         when(scheduleRepository.findByCourtId(3L)).thenReturn(Optional.empty());
         when(scheduleRepository.save(any(Schedule.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        var response = updateSchedule.execute(3L, request(60, "16.00",
+        var response = updateSchedule.execute(CLUB, 3L, request(60, "16.00",
                 weekday(SUNDAY, "09:00", "14:00"), weekday(MONDAY, "08:00", "22:00")));
 
         var saved = ArgumentCaptor.forClass(Schedule.class);
@@ -69,11 +72,11 @@ class UpdateScheduleUseCaseTest {
     void replacesSlotLengthPriceAndEveryRangeOfAnExistingSchedule() {
         var court = court(3, true);
         var existing = schedule(court, 60, "16.00", hours(MONDAY, "08:00", "22:00"), hours(SUNDAY, "09:00", "14:00"));
-        when(courtRepository.findById(3L)).thenReturn(Optional.of(court));
+        when(courtRepository.findByIdAndClubId(3L, CLUB)).thenReturn(Optional.of(court));
         when(scheduleRepository.findByCourtId(3L)).thenReturn(Optional.of(existing));
         when(scheduleRepository.save(existing)).thenReturn(existing);
 
-        var response = updateSchedule.execute(3L, request(90, "24.50", weekday(TUESDAY, "10:00", "20:00")));
+        var response = updateSchedule.execute(CLUB, 3L, request(90, "24.50", weekday(TUESDAY, "10:00", "20:00")));
 
         assertThat(existing.getSlotMinutes()).isEqualTo(90);
         assertThat(existing.getPrice()).isEqualByComparingTo("24.50");
@@ -84,11 +87,11 @@ class UpdateScheduleUseCaseTest {
     @Test
     void allowsSeveralNonOverlappingRangesOnTheSameDay() {
         var court = court(3, true);
-        when(courtRepository.findById(3L)).thenReturn(Optional.of(court));
+        when(courtRepository.findByIdAndClubId(3L, CLUB)).thenReturn(Optional.of(court));
         when(scheduleRepository.findByCourtId(3L)).thenReturn(Optional.empty());
         when(scheduleRepository.save(any(Schedule.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        var response = updateSchedule.execute(3L, request(60, "16.00",
+        var response = updateSchedule.execute(CLUB, 3L, request(60, "16.00",
                 weekday(MONDAY, "14:00", "20:00"), weekday(MONDAY, "08:00", "14:00")));
 
         assertThat(response.weekdays())
@@ -98,11 +101,11 @@ class UpdateScheduleUseCaseTest {
     @Test
     void anEmptyWeekClosesTheCourtAndAFreeCourtIsAllowed() {
         var court = court(3, true);
-        when(courtRepository.findById(3L)).thenReturn(Optional.of(court));
+        when(courtRepository.findByIdAndClubId(3L, CLUB)).thenReturn(Optional.of(court));
         when(scheduleRepository.findByCourtId(3L)).thenReturn(Optional.empty());
         when(scheduleRepository.save(any(Schedule.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        var response = updateSchedule.execute(3L, request(60, "0.00"));
+        var response = updateSchedule.execute(CLUB, 3L, request(60, "0.00"));
 
         assertThat(response.weekdays()).isEmpty();
         assertThat(response.price()).isEqualByComparingTo("0.00");
@@ -110,9 +113,9 @@ class UpdateScheduleUseCaseTest {
 
     @Test
     void throwsNotFoundForAMissingCourt() {
-        when(courtRepository.findById(99L)).thenReturn(Optional.empty());
+        when(courtRepository.findByIdAndClubId(99L, CLUB)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> updateSchedule.execute(99L, request(60, "16.00")))
+        assertThatThrownBy(() -> updateSchedule.execute(CLUB, 99L, request(60, "16.00")))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Court 99 not found");
     }
@@ -158,11 +161,11 @@ class UpdateScheduleUseCaseTest {
     @Test
     void aRangeTouchingTheLatestCloseIsStillAllowed() {
         var court = court(3, true);
-        when(courtRepository.findById(3L)).thenReturn(Optional.of(court));
+        when(courtRepository.findByIdAndClubId(3L, CLUB)).thenReturn(Optional.of(court));
         when(scheduleRepository.findByCourtId(3L)).thenReturn(Optional.empty());
         when(scheduleRepository.save(any(Schedule.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        var response = updateSchedule.execute(3L, request(60, "16.00", weekday(MONDAY, "08:00", "14:00"),
+        var response = updateSchedule.execute(CLUB, 3L, request(60, "16.00", weekday(MONDAY, "08:00", "14:00"),
                 weekday(MONDAY, "14:00", "15:00"),
                 weekday(MONDAY, "15:00", "20:00")));
 
@@ -172,20 +175,20 @@ class UpdateScheduleUseCaseTest {
     @Test
     void sameHoursOnDifferentDaysDoNotOverlap() {
         var court = court(3, true);
-        when(courtRepository.findById(3L)).thenReturn(Optional.of(court));
+        when(courtRepository.findByIdAndClubId(3L, CLUB)).thenReturn(Optional.of(court));
         when(scheduleRepository.findByCourtId(3L)).thenReturn(Optional.empty());
         when(scheduleRepository.save(any(Schedule.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        var response = updateSchedule.execute(3L, request(60, "16.00",
+        var response = updateSchedule.execute(CLUB, 3L, request(60, "16.00",
                 weekday(MONDAY, "08:00", "14:00"), weekday(TUESDAY, "08:00", "14:00")));
 
         assertThat(response.weekdays()).hasSize(2);
     }
 
     private void assertInvalid(UpdateScheduleRequest request, String message) {
-        when(courtRepository.findById(3L)).thenReturn(Optional.of(court(3, true)));
+        when(courtRepository.findByIdAndClubId(3L, CLUB)).thenReturn(Optional.of(court(3, true)));
 
-        assertThatThrownBy(() -> updateSchedule.execute(3L, request))
+        assertThatThrownBy(() -> updateSchedule.execute(CLUB, 3L, request))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(message);
         verify(scheduleRepository, never()).save(any());

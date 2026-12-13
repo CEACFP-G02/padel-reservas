@@ -9,6 +9,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.g02.padel.club.ActiveClub;
+import com.g02.padel.club.ResolveActiveClub;
 import com.g02.padel.court.dto.CourtResponse;
 import com.g02.padel.court.usecase.GetCourtUseCase;
 import com.g02.padel.court.usecase.ListCourtsUseCase;
@@ -32,6 +34,9 @@ import org.springframework.test.web.servlet.MockMvc;
 @ActiveProfiles("test")
 class CourtReadAccessTest {
 
+    /** The active club. */
+    private static final Long CLUB = 10L;
+
     private static final CourtResponse COURT_3 = new CourtResponse(3L, "Court 3", CourtType.GLASS, true, true);
 
     @Autowired
@@ -42,24 +47,32 @@ class CourtReadAccessTest {
     @MockBean
     private GetCourtUseCase getCourt;
 
+    @MockBean
+    private ResolveActiveClub resolveActiveClub;
+
+    @BeforeEach
+    void theActiveClub() {
+        when(resolveActiveClub.execute(any(), any(), any())).thenReturn(new ActiveClub(CLUB));
+    }
+
     @BeforeEach
     void setUp() {
-        when(listCourts.execute(any(), any(), any(), any())).thenReturn(new PageImpl<>(List.of(COURT_3)));
-        when(getCourt.execute(eq(3L), any())).thenReturn(COURT_3);
+        when(listCourts.execute(eq(CLUB), any(), any(), any(), any())).thenReturn(new PageImpl<>(List.of(COURT_3)));
+        when(getCourt.execute(eq(CLUB), eq(3L), any())).thenReturn(COURT_3);
     }
 
     @Test
     @WithAnonymousUser
     void anonymousCannotListCourts() throws Exception {
         mvc.perform(get("/api/v1/courts")).andExpect(status().isUnauthorized());
-        verify(listCourts, never()).execute(any(), any(), any(), any());
+        verify(listCourts, never()).execute(any(), any(), any(), any(), any());
     }
 
     @Test
     @WithAnonymousUser
     void anonymousCannotReadACourt() throws Exception {
         mvc.perform(get("/api/v1/courts/3")).andExpect(status().isUnauthorized());
-        verify(getCourt, never()).execute(any(), any());
+        verify(getCourt, never()).execute(any(), any(), any());
     }
 
     @Test

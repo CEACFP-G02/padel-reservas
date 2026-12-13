@@ -1,5 +1,6 @@
 package com.g02.padel.courtblock;
 
+import com.g02.padel.club.ActiveClub;
 import com.g02.padel.courtblock.dto.CourtBlockRequest;
 import com.g02.padel.courtblock.dto.CourtBlockResponse;
 import com.g02.padel.courtblock.usecase.CreateBlockUseCase;
@@ -40,21 +41,23 @@ public class CourtBlockController {
 
     @GetMapping("/courts/{courtId}/blocks")
     public List<CourtBlockResponse> list(
+            ActiveClub club,
             @PathVariable Long courtId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        return listBlocks.execute(courtId, from, to);
+        return listBlocks.execute(club.id(), courtId, from, to);
     }
 
     @PostMapping("/courts/{courtId}/blocks")
     @ResponseStatus(HttpStatus.CREATED)
-    public CourtBlockResponse create(@PathVariable Long courtId, @Valid @RequestBody CourtBlockRequest request) {
-        return createBlock.execute(courtId, request);
+    public CourtBlockResponse create(ActiveClub club, @PathVariable Long courtId,
+                                     @Valid @RequestBody CourtBlockRequest request) {
+        return createBlock.execute(club.id(), courtId, request);
     }
 
     @DeleteMapping("/court-blocks/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void remove(@PathVariable Long id) {
-        removeBlock.execute(id);
+    public void remove(ActiveClub club, @PathVariable Long id) {
+        removeBlock.execute(club.id(), id);
     }
 }

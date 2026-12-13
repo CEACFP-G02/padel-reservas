@@ -9,7 +9,10 @@ import com.g02.padel.shared.exception.NotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** UC: get the weekly opening schedule and slot price of a court. An inactive court is hidden from non-owners. */
+/**
+ * UC: get the weekly opening schedule and slot price of a court of a club. An inactive court is hidden from
+ * non-owners.
+ */
 @Service
 public class GetScheduleUseCase {
 
@@ -22,8 +25,8 @@ public class GetScheduleUseCase {
     }
 
     @Transactional(readOnly = true)
-    public ScheduleResponse execute(Long courtId, Role viewer) {
-        courtRepository.findById(courtId)
+    public ScheduleResponse execute(Long clubId, Long courtId, Role viewer) {
+        courtRepository.findByIdAndClubId(courtId, clubId)
                 .filter(court -> court.isActive() || viewer == Role.OWNER)
                 .orElseThrow(() -> NotFoundException.of("Court", courtId));
         return scheduleRepository.findByCourtId(courtId)

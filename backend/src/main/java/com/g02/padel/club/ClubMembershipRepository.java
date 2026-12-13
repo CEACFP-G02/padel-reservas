@@ -7,5 +7,7 @@ public interface ClubMembershipRepository extends JpaRepository<ClubMembership, 
 
     List<ClubMembership> findByUserId(Long userId);
 
+    boolean existsByUserEmailAndClubId(String email, Long clubId);
+
     void deleteByUserId(Long userId);
 }

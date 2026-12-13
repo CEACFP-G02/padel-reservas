@@ -68,6 +68,7 @@ class DemoHistorySeederTest {
 
     private final Court court = court(1L, true);
     private final Schedule schedule = schedule(court, 60, "14.00", hours(DayOfWeek.MONDAY, "08:00", "11:00"));
+    private final Club barcelona = barcelona();
     private final User demo = new User();
     private final List<Booking> saved = new ArrayList<>();
 
@@ -79,7 +80,8 @@ class DemoHistorySeederTest {
         demo.setEmail(DemoHistorySeeder.DEMO_EMAIL);
         demo.setRole(Role.CLIENT);
         when(users.findByEmail(DemoHistorySeeder.DEMO_EMAIL)).thenReturn(Optional.of(demo));
-        when(courts.findByActiveTrue()).thenReturn(List.of(court));
+        when(clubs.defaultClub()).thenReturn(barcelona);
+        when(courts.findByClubIdAndActiveTrue(1L)).thenReturn(List.of(court));
         when(schedules.findByCourtId(1L)).thenReturn(Optional.of(schedule));
         // Every day: 08–09 free, 09–10 already booked by someone else, 10–11 blocked.
         when(calculator.statesOf(eq(schedule), any())).thenReturn(List.of(
@@ -130,8 +132,6 @@ class DemoHistorySeederTest {
     void createsTheDemoClientWhenMissing() {
         when(users.findByEmail(DemoHistorySeeder.DEMO_EMAIL)).thenReturn(Optional.empty());
         when(users.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        Club barcelona = barcelona();
-        when(clubs.defaultClub()).thenReturn(barcelona);
 
         seeder.seed();
 
@@ -161,6 +161,6 @@ class DemoHistorySeederTest {
         when(schedules.findByCourtId(1L)).thenReturn(Optional.empty());
 
         assertThat(seeder.seed()).isZero();
-        verify(courts, atLeastOnce()).findByActiveTrue();
+        verify(courts, atLeastOnce()).findByClubIdAndActiveTrue(1L);
     }
 }

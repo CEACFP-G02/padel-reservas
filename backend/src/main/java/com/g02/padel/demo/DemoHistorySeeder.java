@@ -31,8 +31,8 @@ import org.springframework.transaction.support.TransactionOperations;
 /**
  * Demo only (enabled by {@code app.seed-demo=true}, see {@link DemoSeedConfiguration}): fills the last 24 months, up
  * to yesterday, with CONFIRMED one-slot bookings of the demo client {@value #DEMO_EMAIL} over every active court with
- * a schedule. Only free slots are booked (schedule − blocks − existing bookings), at the schedule price. Idempotent:
- * nothing happens when the demo client already has bookings.
+ * a schedule of the default club. Only free slots are booked (schedule − blocks − existing bookings), at the schedule
+ * price. Idempotent: nothing happens when the demo client already has bookings.
  */
 public class DemoHistorySeeder {
 
@@ -96,7 +96,8 @@ public class DemoHistorySeeder {
     }
 
     private int seedDays(User demo, LocalDate start, LocalDate end) {
-        List<Schedule> schedules = courtRepository.findByActiveTrue().stream()
+        Long clubId = clubRepository.defaultClub().getId();
+        List<Schedule> schedules = courtRepository.findByClubIdAndActiveTrue(clubId).stream()
                 .map(Court::getId)
                 .map(scheduleRepository::findByCourtId)
                 .flatMap(Optional::stream)
