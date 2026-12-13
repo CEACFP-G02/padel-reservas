@@ -12,6 +12,10 @@ public interface ClubRepository extends JpaRepository<Club, Long> {
 
     List<Club> findAllByOrderByNameAsc();
 
+    boolean existsByNameIgnoreCase(String name);
+
+    boolean existsByNameIgnoreCaseAndIdNot(String name, Long id);
+
     List<Club> findByActiveTrueOrderByNameAsc();
 
     /** The clubs a client belongs to, by name. */

@@ -37,8 +37,8 @@ and totals leave the other clubs out. There is no "all clubs" value.
   with both a wrong club and a wrong role is a `404`, not a `403`.
 - **Endpoints that take it:** Courts, Schedule, Availability, Court blocks, Bookings, Users, Dashboard, Stats, Credit
   packs and Credits. The others are not about one club and ignore it: Auth (a client who signs up chooses their
-  club in the body), Clubs (joining takes the club from the path) and Payment methods (a saved card works in every
-  club).
+  club in the body), Clubs (joining and updating take the club from the path) and Payment methods (a saved card works
+  in every club).
 
 Schema: owned by Flyway (`db/migration`). `V8` adds the `REFUND` credit transaction type and the refund
 recorded on a booking (`refunded_credits`, `refunded_amount`, `refund_reference`, `refunded_at`, all null until a
@@ -117,6 +117,8 @@ Any authenticated user (OWNER or CLIENT) edits **their own** profile; the user i
 |---|---|---|---|
 | GET | `/clubs` | OWNER, CLIENT | List clubs, by name. OWNER: every club. CLIENT: only the clubs they are a member of |
 | GET | `/clubs/public` | public | The active clubs to choose from when signing up |
+| POST | `/clubs` | OWNER | Create a club, with its four credit packs. Body: `{ name }` |
+| PATCH | `/clubs/{id}` | OWNER | Rename, activate or deactivate a club. Body: `{ name?, active? }` |
 | POST | `/me/clubs/{clubId}` | CLIENT | Join another club |
 
 List — `GET /clubs` → `200`, not paginated:
@@ -131,6 +133,34 @@ Public list — `GET /clubs/public` → `200`, no token needed (a token, valid o
 ```json
 [ { "id": 1, "name": "Barcelona" }, { "id": 2, "name": "Valencia" } ]
 ```
+
+Create — `POST /clubs` → `201` + the club, in the shape of `GET /clubs`:
+```json
+{ "name": "Girona" }
+```
+```json
+{ "id": 3, "name": "Girona", "active": true }
+```
+- The new club is active and is not the default club; the body takes only `name` (trimmed).
+- It starts with its four credit packs (5, 10, 15 and 20 reservations) at the default prices: 75.00, 140.00, 195.00 and
+  240.00. Their prices are then changed with `PATCH /credit-packs/{id}` in that club. It has no courts or clients yet.
+- `400` if `name` is missing, blank or longer than 100 characters.
+- `409` (`"Club name Girona is already in use"`) if another club has that name, compared trimmed and ignoring case.
+
+Update — `PATCH /clubs/3` → `200` + the club. Partial: a field left out (or `null`) does not change.
+```json
+{ "name": "Girona Centre", "active": false }
+```
+- `name` is trimmed; `400` if blank or longer than 100 characters. `409` (`"Club name X is already in use"`) if
+  another club has it, ignoring case; a club may change the case of its own name.
+- `active: false` deactivates the club: it can no longer be used as the active club (`X-Club-Id` → `404`, for an OWNER
+  too), it leaves `GET /clubs/public`, the `clubs` of `GET /auth/me` and the join response, and no one can join or sign
+  up to it. `GET /clubs` still lists it. Its members, courts, bookings, credit and packs are kept and come back with
+  `active: true`.
+- `409` (`"The default club cannot be deactivated"`) for `active: false` on the default club.
+- `404` (`"Club 9 not found"`) if the club does not exist (inactive ones can be updated); `400` if `id` is not a number.
+
+Create and update are not about the active club and ignore `X-Club-Id`. A CLIENT gets `403`; no token → `401`.
 
 Join — `POST /me/clubs/{clubId}` (no body) → the caller's active clubs after joining, by name, the same list as `clubs`
 in `GET /auth/me`:
