@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import {
@@ -8,6 +8,7 @@ import {
   Client,
   ClientQuery,
   CreateClientRequest,
+  CreatedClient,
   PageRequest,
   PageResponse,
   UpdateClientRequest,
@@ -28,8 +29,11 @@ export class UserApi {
     return this.http.get<Client>(`${this.baseUrl}/${id}`);
   }
 
-  create(body: CreateClientRequest): Observable<Client> {
-    return this.http.post<Client>(this.baseUrl, body);
+  /** `201` = a new account; `200` = an existing account added to the active club. */
+  create(body: CreateClientRequest): Observable<CreatedClient> {
+    return this.http
+      .post<Client>(this.baseUrl, body, { observe: 'response' })
+      .pipe(map((res) => ({ client: res.body!, existingAccount: res.status === 200 })));
   }
 
   update(id: number, body: UpdateClientRequest): Observable<Client> {

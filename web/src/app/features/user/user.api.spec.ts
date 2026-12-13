@@ -48,11 +48,26 @@ describe('UserApi', () => {
       password: 's3cret-pass',
       phone: '600000000',
     };
-    api.create(body).subscribe();
+    let result: unknown;
+    api.create(body).subscribe((r) => (result = r));
 
     const req = http.expectOne(`${API}/users`);
     expect(req.request.method).toBe('POST');
     expect(req.request.body).toEqual(body);
+    req.flush(client, { status: 201, statusText: 'Created' });
+
+    expect(result).toEqual({ client, existingAccount: false });
+  });
+
+  it('create tells a 200 apart: an existing account added to the club', () => {
+    let result: unknown;
+    api
+      .create({ name: 'Otra', email: 'ana@padel.test', password: 's3cret-pass' })
+      .subscribe((r) => (result = r));
+
+    http.expectOne(`${API}/users`).flush(client, { status: 200, statusText: 'OK' });
+
+    expect(result).toEqual({ client, existingAccount: true });
   });
 
   it('update PATCHes /users/{id} with the changed fields', () => {

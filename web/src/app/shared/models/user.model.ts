@@ -25,6 +25,15 @@ export interface CreateClientRequest {
   phone?: string | null;
 }
 
+/**
+ * What `POST /users` answered: `201` for a new account, `200` when the email already had one, which is added to
+ * the active club unchanged (the name, phone and password sent are ignored; it may be inactive).
+ */
+export interface CreatedClient {
+  client: Client;
+  existingAccount: boolean;
+}
+
 /** PATCH: only the fields that change; `phone: ''` clears it, `active: true` reactivates. */
 export type UpdateClientRequest = Partial<Pick<Client, 'name' | 'email' | 'phone' | 'active'>>;
 

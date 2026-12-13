@@ -8,12 +8,15 @@ import {
   Client,
   ClientQuery,
   CreateClientRequest,
+  CreatedClient,
   PageMeta,
   PageRequest,
   UpdateClientRequest,
 } from '../../shared/models';
 import { whenClubSwitches } from '../../core/club/club-switch';
 import { UserApi } from './user.api';
+
+export type { CreatedClient } from '../../shared/models';
 
 export type ClientField = 'name' | 'email' | 'password' | 'phone';
 
@@ -34,26 +37,6 @@ const UPCOMING_BOOKINGS =
 /** The write that failed: a 409 means a different thing for each. */
 export type ClientOperation = 'create' | 'update' | 'delete';
 
-/**
- * What `POST /users` answered. An email that already had an account adds that account to the club unchanged,
- * still with `201`: `existingAccount` is our inference from what came back (see {@link isExistingAccount}).
- */
-export interface CreatedClient {
-  client: Client;
-  existingAccount: boolean;
-}
-
-/**
- * The backend ignores the name, phone and password sent for an email it already knows, so an answer whose name
- * or phone is not what was sent (both trimmed, a blank phone as none), or an inactive one, is an existing
- * account. One whose data happens to match is indistinguishable, and harmless.
- */
-export function isExistingAccount(request: CreateClientRequest, client: Client): boolean {
-  const sentPhone = request.phone?.trim() || null;
-  return (
-    !client.active || client.name !== request.name.trim() || (client.phone ?? null) !== sentPhone
-  );
-}
 /** `/users/{id}` and `/users/{id}/bookings` answer 404 for an unknown id or a non-client. */
 const NOT_A_CLIENT = 'Ese cliente no existe.';
 
@@ -166,16 +149,18 @@ export class UserFacade {
 
   /**
    * UC: Create client, or add the existing account of that email to the club (it comes back unchanged and is
-   * never listed twice). Rejects with a {@link ClientError}.
+   * never listed twice). `existingAccount` comes from the status (`200` vs `201`). Rejects with a
+   * {@link ClientError}.
    */
   async createClient(request: CreateClientRequest): Promise<CreatedClient> {
-    const client = await this.write(this.api.create(request), 'create');
+    const created = await this.write(this.api.create(request), 'create');
+    const { client } = created;
     this._clients.update((clients) =>
       clients.some((c) => c.id === client.id)
         ? clients.map((c) => (c.id === client.id ? client : c))
         : [...clients, client],
     );
-    return { client, existingAccount: isExistingAccount(request, client) };
+    return created;
   }
 
   /** UC: Update client (PATCH: only the changed fields). Rejects with a {@link ClientError}. */

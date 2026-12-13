@@ -208,7 +208,7 @@ describe('UserFacade', () => {
       const req = http.expectOne(url);
       expect(req.request.method).toBe('POST');
       expect(req.request.body).toEqual(request);
-      req.flush(carla);
+      req.flush(carla, { status: 201, statusText: 'Created' });
 
       expect(await creating).toEqual({ client: carla, existingAccount: false });
       expect(facade.clients()).toEqual([ana, bruno, carla]);
@@ -218,22 +218,22 @@ describe('UserFacade', () => {
       await loaded();
 
       const creating = facade.createClient({ ...request, email: 'ana@padel.test' });
-      http.expectOne(url).flush(ana);
+      http.expectOne(url).flush(ana, { status: 200, statusText: 'OK' });
 
       expect(await creating).toEqual({ client: ana, existingAccount: true });
       expect(facade.clients()).toEqual([ana, bruno]);
     });
 
-    it('takes an inactive account as an existing one even when its data matches', async () => {
-      const creating = facade.createClient({ ...request, name: 'Bruno Gil', phone: undefined });
-      http.expectOne(url).flush(bruno);
+    it('takes a 200 as an existing account even when its data matches what was sent', async () => {
+      const creating = facade.createClient(request);
+      http.expectOne(url).flush(carla, { status: 200, statusText: 'OK' });
 
-      expect((await creating).existingAccount).toBe(true);
+      expect(await creating).toEqual({ client: carla, existingAccount: true });
     });
 
-    it('compares the trimmed name and an empty phone as no phone', async () => {
+    it('takes a 201 as a new account even when its data differs from what was sent', async () => {
       const creating = facade.createClient({ ...request, name: ' Carla Ruiz ', phone: ' ' });
-      http.expectOne(url).flush({ ...carla, phone: null });
+      http.expectOne(url).flush({ ...carla, phone: null }, { status: 201, statusText: 'Created' });
 
       expect((await creating).existingAccount).toBe(false);
     });
