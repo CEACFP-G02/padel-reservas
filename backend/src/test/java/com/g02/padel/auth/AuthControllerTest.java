@@ -6,9 +6,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.g02.padel.auth.dto.CurrentUserResponse;
 import com.g02.padel.auth.dto.LoginRequest;
 import com.g02.padel.auth.dto.LoginResponse;
 import com.g02.padel.auth.dto.RefreshTokenRequest;
@@ -18,8 +20,10 @@ import com.g02.padel.auth.usecase.GetCurrentUserUseCase;
 import com.g02.padel.auth.usecase.LoginUseCase;
 import com.g02.padel.auth.usecase.RefreshTokenUseCase;
 import com.g02.padel.auth.usecase.RegisterClientUseCase;
+import com.g02.padel.club.dto.PublicClubResponse;
 import com.g02.padel.shared.enums.Role;
 import com.g02.padel.shared.exception.ConflictException;
+import com.g02.padel.shared.exception.NotFoundException;
 import com.g02.padel.user.dto.UserResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,6 +35,7 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import java.util.List;
 
 /** HTTP contract of /api/v1/auth (docs/api.md#auth--apiv1auth) with the use cases mocked. */
 @SpringBootTest
@@ -54,7 +59,7 @@ class AuthControllerTest {
 
     @Test
     void registerIsPublicAndReturns201WithTheUser() throws Exception {
-        when(registerClient.execute(new RegisterRequest("Ana López", "ana@padel.test", "s3cret-pass", null)))
+        when(registerClient.execute(new RegisterRequest("Ana López", "ana@padel.test", "s3cret-pass", null, null)))
                 .thenReturn(ANA);
 
         mvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON).content("""
@@ -66,6 +71,31 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.role").value("CLIENT"))
                 .andExpect(jsonPath("$.password").doesNotExist())
                 .andExpect(jsonPath("$.passwordHash").doesNotExist());
+    }
+
+    @Test
+    void registerPassesTheChosenClub() throws Exception {
+        when(registerClient.execute(new RegisterRequest("Ana López", "ana@padel.test", "s3cret-pass", null, 2L)))
+                .thenReturn(ANA);
+
+        mvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON).content("""
+                        { "name": "Ana López", "email": "ana@padel.test", "password": "s3cret-pass", "clubId": 2 }
+                        """))
+                .andExpect(status().isCreated())
+                .andExpect(content().json("""
+                        { "id": 42, "name": "Ana López", "email": "ana@padel.test", "phone": null, "role": "CLIENT" }
+                        """, true));
+    }
+
+    @Test
+    void registerAnswers404ForAnUnknownOrInactiveClub() throws Exception {
+        when(registerClient.execute(any())).thenThrow(NotFoundException.of("Club", 9L));
+
+        mvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON).content("""
+                        { "name": "Ana", "email": "ana@padel.test", "password": "s3cret-pass", "clubId": 9 }
+                        """))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Club 9 not found"));
     }
 
     @Test
@@ -151,11 +181,14 @@ class AuthControllerTest {
     @Test
     @WithMockUser(username = "ana@padel.test", roles = "CLIENT")
     void meReturnsTheAuthenticatedUser() throws Exception {
-        when(getCurrentUser.execute("ana@padel.test")).thenReturn(ANA);
+        when(getCurrentUser.execute("ana@padel.test")).thenReturn(new CurrentUserResponse(42L, "Ana López",
+                "ana@padel.test", null, Role.CLIENT, List.of(new PublicClubResponse(2L, "Valencia"))));
 
         mvc.perform(get("/api/v1/auth/me"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.email").value("ana@padel.test"))
-                .andExpect(jsonPath("$.role").value("CLIENT"));
+                .andExpect(content().json("""
+                        { "id": 42, "name": "Ana López", "email": "ana@padel.test", "phone": null, "role": "CLIENT",
+                          "clubs": [ { "id": 2, "name": "Valencia" } ] }
+                        """, true));
     }
 }

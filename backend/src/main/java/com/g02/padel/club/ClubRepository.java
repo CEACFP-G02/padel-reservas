@@ -12,6 +12,8 @@ public interface ClubRepository extends JpaRepository<Club, Long> {
 
     List<Club> findAllByOrderByNameAsc();
 
+    List<Club> findByActiveTrueOrderByNameAsc();
+
     /** The clubs a client belongs to, by name. */
     @Query("SELECT c FROM ClubMembership m JOIN m.club c WHERE m.user.email = :email ORDER BY c.name")
     List<Club> findByMemberEmail(@Param("email") String email);

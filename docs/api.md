@@ -36,8 +36,9 @@ and totals leave the other clubs out. There is no "all clubs" value.
   does not exist, is inactive or, for a CLIENT, is not one of theirs. The club is checked before the role, so a request
   with both a wrong club and a wrong role is a `404`, not a `403`.
 - **Endpoints that take it:** Courts, Schedule, Availability, Court blocks, Bookings, Users, Dashboard, Stats, Credit
-  packs and Credits. The others are not about one club and ignore it: Auth (a client who signs up joins the default
-  club), Clubs and Payment methods (a saved card works in every club).
+  packs and Credits. The others are not about one club and ignore it: Auth (a client who signs up chooses their
+  club in the body), Clubs (joining takes the club from the path) and Payment methods (a saved card works in every
+  club).
 
 Schema: owned by Flyway (`db/migration`). `V8` adds the `REFUND` credit transaction type and the refund
 recorded on a booking (`refunded_credits`, `refunded_amount`, `refund_reference`, `refunded_at`, all null until a
@@ -51,17 +52,36 @@ Availability model: **computed** (option B). Only opening hours (schedule) and b
 
 | Method | Path | Role | Purpose |
 |---|---|---|---|
-| POST | `/auth/register` | public | Client self sign-up. Body: `{ name, email, password, phone? }` → `201` + user |
+| POST | `/auth/register` | public | Client self sign-up. Body: `{ name, email, password, phone?, clubId? }` → `201` + user |
 | POST | `/auth/login` | public | `{ email, password }` → `{ accessToken, refreshToken, user }` |
 | POST | `/auth/refresh` | public | `{ refreshToken }` → new `{ accessToken }` |
-| GET | `/auth/me` | OWNER, CLIENT | Current authenticated user |
+| GET | `/auth/me` | OWNER, CLIENT | Current authenticated user and their clubs |
 | PATCH | `/auth/me` | OWNER, CLIENT | Update own profile. Body: any of `{ name, phone }` → `200` + user |
 
-User (the `user` of login, `GET /auth/me`, `PATCH /auth/me`, and the `201` of register):
+User (the `user` of login, `PATCH /auth/me`, and the `201` of register; `GET /auth/me` adds `clubs`, below):
 ```json
 { "id": 42, "name": "Ana López", "email": "ana@padel.test", "phone": "600111222", "role": "CLIENT" }
 ```
 `phone` is `null` when the user has none; `role` is `OWNER` or `CLIENT`.
+
+Register — `POST /auth/register` → `201` + the user:
+```json
+{ "name": "Ana López", "email": "ana@padel.test", "password": "s3cret-pass", "phone": "600111222", "clubId": 2 }
+```
+- The account is always a `CLIENT` (a `role` in the body, or any other unknown field, is ignored), active, and a
+  member of one club: `clubId`, one of `GET /clubs/public`. Without `clubId` (or `null`) it is the default club.
+- `clubId` that does not exist or is inactive → `404` (`"Club 9 not found"`); nothing is created. It is checked before
+  the email.
+- An email any user already has → `409` (`"Email ana@padel.test is already registered"`). A client who wants another
+  club logs in and joins it (`POST /me/clubs/{clubId}`, see *Clubs*).
+
+Current user — `GET /auth/me` → `200` + the user and their clubs:
+```json
+{ "id": 42, "name": "Ana López", "email": "ana@padel.test", "phone": "600111222", "role": "CLIENT",
+  "clubs": [ { "id": 1, "name": "Barcelona" }, { "id": 2, "name": "Valencia" } ] }
+```
+`clubs`: the **active** clubs the caller is a member of, by name — the ones they can use as the active club. `[]` for
+an OWNER (owners are members of no club and use `GET /clubs`).
 
 Update own profile — `PATCH /auth/me` → `200` + the user, updated (the same object `GET /auth/me` returns).
 Any authenticated user (OWNER or CLIENT) edits **their own** profile; the user is the one of the token.
@@ -96,6 +116,8 @@ Any authenticated user (OWNER or CLIENT) edits **their own** profile; the user i
 | Method | Path | Role | Purpose |
 |---|---|---|---|
 | GET | `/clubs` | OWNER, CLIENT | List clubs, by name. OWNER: every club. CLIENT: only the clubs they are a member of |
+| GET | `/clubs/public` | public | The active clubs to choose from when signing up |
+| POST | `/me/clubs/{clubId}` | CLIENT | Join another club |
 
 List — `GET /clubs` → `200`, not paginated:
 ```json
@@ -103,6 +125,23 @@ List — `GET /clubs` → `200`, not paginated:
 ```
 Inactive clubs are listed with `active: false`, but cannot be used as the active club (`X-Club-Id` → `404`). A CLIENT
 without clubs gets `[]`.
+
+Public list — `GET /clubs/public` → `200`, no token needed (a token, valid or not, is ignored), not paginated. Only
+**active** clubs, by name, without their `active` flag — the clubs a visitor can pick at `POST /auth/register`:
+```json
+[ { "id": 1, "name": "Barcelona" }, { "id": 2, "name": "Valencia" } ]
+```
+
+Join — `POST /me/clubs/{clubId}` (no body) → the caller's active clubs after joining, by name, the same list as `clubs`
+in `GET /auth/me`:
+```json
+[ { "id": 1, "name": "Barcelona" }, { "id": 2, "name": "Valencia" } ]
+```
+- Any client may join any active club; it can then be used as the active club (`X-Club-Id`) at once, with the same
+  token.
+- `201` when they joined; `200` when they were already a member — nothing changes, so retrying is safe.
+- `404` (`"Club 9 not found"`) if the club does not exist or is inactive; `400` if `clubId` is not a number.
+- An OWNER gets `403` (owners manage every club and are members of none); no token → `401`.
 
 ---
 

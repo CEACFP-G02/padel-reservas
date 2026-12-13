@@ -8,6 +8,8 @@ public record RegisterRequest(
         @NotBlank @Size(max = 200) String name,
         @NotBlank @Email String email,
         @NotBlank @Size(min = 8, max = 72) String password,
-        @Size(max = 30) String phone
+        @Size(max = 30) String phone,
+        /** One of GET /clubs/public; null for the default club. */
+        Long clubId
 ) {
 }
