@@ -15,6 +15,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.g02.padel.club.ClubMembership;
+import com.g02.padel.club.ClubMembershipRepository;
+import com.g02.padel.club.ClubRepository;
 import com.g02.padel.shared.enums.CardBrand;
 import com.g02.padel.shared.enums.Role;
 import com.g02.padel.user.User;
@@ -51,6 +54,10 @@ class PaymentMethodIntegrationTest {
     private ObjectMapper json;
     @Autowired
     private UserRepository users;
+    @Autowired
+    private ClubRepository clubs;
+    @Autowired
+    private ClubMembershipRepository memberships;
     @Autowired
     private PaymentMethodRepository methods;
     @Autowired
@@ -167,6 +174,8 @@ class PaymentMethodIntegrationTest {
         user.setName("Cliente " + email);
         user.setPasswordHash("$2a$10$hash");
         user.setRole(Role.CLIENT);
-        return users.save(user);
+        user = users.save(user);
+        memberships.save(ClubMembership.of(user, clubs.defaultClub()));
+        return user;
     }
 }

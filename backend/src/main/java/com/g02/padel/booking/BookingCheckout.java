@@ -1,6 +1,7 @@
 package com.g02.padel.booking;
 
 import com.g02.padel.booking.dto.BookingPaymentResponse;
+import com.g02.padel.club.ClubRepository;
 import com.g02.padel.credit.CreditTransaction;
 import com.g02.padel.credit.CreditTransactionRepository;
 import com.g02.padel.credit.PaymentMethod;
@@ -32,15 +33,17 @@ public class BookingCheckout {
     private final CreditTransactionRepository creditTransactionRepository;
     private final PaymentMethodRepository paymentMethodRepository;
     private final UserRepository userRepository;
+    private final ClubRepository clubRepository;
     private final PaymentGateway paymentGateway;
     private final Clock clock;
 
     public BookingCheckout(CreditTransactionRepository creditTransactionRepository,
                            PaymentMethodRepository paymentMethodRepository, UserRepository userRepository,
-                           PaymentGateway paymentGateway, Clock clock) {
+                           ClubRepository clubRepository, PaymentGateway paymentGateway, Clock clock) {
         this.creditTransactionRepository = creditTransactionRepository;
         this.paymentMethodRepository = paymentMethodRepository;
         this.userRepository = userRepository;
+        this.clubRepository = clubRepository;
         this.paymentGateway = paymentGateway;
         this.clock = clock;
     }
@@ -88,6 +91,7 @@ public class BookingCheckout {
         if (plan.creditsUsed() > 0) {
             CreditTransaction consumption = new CreditTransaction();
             consumption.setUser(plan.client());
+            consumption.setClub(clubRepository.defaultClub());
             consumption.setType(CreditTransactionType.CONSUMPTION);
             consumption.setCredits(-plan.creditsUsed());
             consumption.setBookingId(booking.getId());

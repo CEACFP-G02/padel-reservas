@@ -3,6 +3,8 @@ package com.g02.padel.court.usecase;
 import static com.g02.padel.court.usecase.CourtFixtures.court;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.g02.padel.club.ClubRepository;
+import com.g02.padel.court.Court;
 import com.g02.padel.court.CourtRepository;
 import com.g02.padel.court.dto.CourtResponse;
 import com.g02.padel.shared.enums.CourtType;
@@ -30,15 +32,23 @@ class ListCourtsUseCaseTest {
     private CourtRepository courtRepository;
 
     @Autowired
+    private ClubRepository clubs;
+
+    @Autowired
     private ListCourtsUseCase listCourts;
 
     @BeforeEach
     void setUp() {
         courtRepository.deleteAllInBatch();
-        courtRepository.save(court(null, "A glass indoor", CourtType.GLASS, true, true));
-        courtRepository.save(court(null, "B glass outdoor", CourtType.GLASS, false, true));
-        courtRepository.save(court(null, "C wall", CourtType.WALL, false, true));
-        courtRepository.save(court(null, "D glass inactive", CourtType.GLASS, false, false));
+        save(court(null, "A glass indoor", CourtType.GLASS, true, true));
+        save(court(null, "B glass outdoor", CourtType.GLASS, false, true));
+        save(court(null, "C wall", CourtType.WALL, false, true));
+        save(court(null, "D glass inactive", CourtType.GLASS, false, false));
+    }
+
+    private void save(Court court) {
+        court.setClub(clubs.defaultClub());
+        courtRepository.save(court);
     }
 
     @Test

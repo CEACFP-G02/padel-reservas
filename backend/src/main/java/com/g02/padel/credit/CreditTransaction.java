@@ -1,5 +1,6 @@
 package com.g02.padel.credit;
 
+import com.g02.padel.club.Club;
 import com.g02.padel.shared.enums.CreditTransactionType;
 import com.g02.padel.user.User;
 import jakarta.persistence.Column;
@@ -39,6 +40,10 @@ public class CreditTransaction {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "user_id", nullable = false, updatable = false)
     private User user;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "club_id", nullable = false, updatable = false)
+    private Club club;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20, updatable = false)

@@ -8,6 +8,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.g02.padel.club.ClubMembership;
+import com.g02.padel.club.ClubMembershipRepository;
+import com.g02.padel.club.ClubRepository;
 import com.g02.padel.shared.enums.CardBrand;
 import com.g02.padel.shared.enums.CreditTransactionType;
 import com.g02.padel.shared.enums.Role;
@@ -48,6 +51,10 @@ class CreditIntegrationTest {
     @Autowired
     private UserRepository users;
     @Autowired
+    private ClubRepository clubs;
+    @Autowired
+    private ClubMembershipRepository memberships;
+    @Autowired
     private CreditPackRepository packs;
     @Autowired
     private PaymentMethodRepository methods;
@@ -63,8 +70,8 @@ class CreditIntegrationTest {
     @BeforeEach
     void setUp() {
         client = user(CLIENT_EMAIL);
-        fivePack = packs.findAllByOrderBySizeAsc().get(0).getId();
-        tenPack = packs.findAllByOrderBySizeAsc().get(1).getId();
+        fivePack = packs.findByClubIdOrderBySizeAsc(clubs.defaultClub().getId()).get(0).getId();
+        tenPack = packs.findByClubIdOrderBySizeAsc(clubs.defaultClub().getId()).get(1).getId();
     }
 
     @Test
@@ -86,6 +93,7 @@ class CreditIntegrationTest {
         // A later consumption (not exposed by the API yet) counts in the running sum.
         CreditTransaction consumption = new CreditTransaction();
         consumption.setUser(client);
+        consumption.setClub(clubs.defaultClub());
         consumption.setType(CreditTransactionType.CONSUMPTION);
         consumption.setCredits(-1);
         consumption.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC).plusHours(1));
@@ -111,7 +119,8 @@ class CreditIntegrationTest {
         Map<String, Object> row = jdbc.queryForMap("SELECT * FROM credit_transaction WHERE user_id = ?",
                 client.getId());
         assertThat(row).containsEntry("type", "PURCHASE").containsEntry("credits", 10)
-                .containsEntry("pack_size", 10).containsEntry("payment_method_id", card);
+                .containsEntry("pack_size", 10).containsEntry("payment_method_id", card)
+                .containsEntry("club_id", clubs.defaultClub().getId());
         assertThat(row.get("amount").toString()).isEqualTo("140.00");
         assertThat((String) row.get("charge_reference")).startsWith("ch_mock_");
         assertThat(row.get("created_at")).isNotNull();
@@ -172,6 +181,8 @@ class CreditIntegrationTest {
         user.setName("Cliente " + email);
         user.setPasswordHash("$2a$10$hash");
         user.setRole(Role.CLIENT);
-        return users.save(user);
+        user = users.save(user);
+        memberships.save(ClubMembership.of(user, clubs.defaultClub()));
+        return user;
     }
 }

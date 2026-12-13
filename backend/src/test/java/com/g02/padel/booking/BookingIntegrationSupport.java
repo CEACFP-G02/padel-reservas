@@ -7,6 +7,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.g02.padel.club.ClubMembership;
+import com.g02.padel.club.ClubMembershipRepository;
+import com.g02.padel.club.ClubRepository;
 import com.g02.padel.court.Court;
 import com.g02.padel.credit.CreditTransaction;
 import com.g02.padel.credit.CreditTransactionRepository;
@@ -63,6 +66,10 @@ abstract class BookingIntegrationSupport {
     BookingRepository bookingRepository;
     @Autowired
     CreditTransactionRepository creditTransactionRepository;
+    @Autowired
+    ClubRepository clubs;
+    @Autowired
+    ClubMembershipRepository memberships;
 
     Court court;
     Schedule schedule;
@@ -77,6 +84,7 @@ abstract class BookingIntegrationSupport {
         giveCredits(other, 20);
         user(OWNER_EMAIL, "Owner", Role.OWNER);
         court = new Court();
+        court.setClub(clubs.defaultClub());
         court.setName("Court " + UUID.randomUUID());
         court.setType(CourtType.GLASS);
         court = courtRepository.save(court);
@@ -104,6 +112,7 @@ abstract class BookingIntegrationSupport {
     void giveCredits(User owner, int credits) {
         var purchase = new CreditTransaction();
         purchase.setUser(owner);
+        purchase.setClub(clubs.defaultClub());
         purchase.setType(CreditTransactionType.PURCHASE);
         purchase.setCredits(credits);
         purchase.setAmount(new BigDecimal("0.00"));
@@ -117,6 +126,10 @@ abstract class BookingIntegrationSupport {
         user.setPasswordHash("x");
         user.setName(name);
         user.setRole(role);
-        return userRepository.save(user);
+        user = userRepository.save(user);
+        if (role == Role.CLIENT) {
+            memberships.save(ClubMembership.of(user, clubs.defaultClub()));
+        }
+        return user;
     }
 }

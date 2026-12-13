@@ -30,6 +30,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @Testcontainers
 class FlywayPostgresIntegrationTest {
 
+    private static final String DEFAULT_CLUB = "(SELECT id FROM club WHERE is_default)";
+
     @Container
     @ServiceConnection
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
@@ -51,7 +53,7 @@ class FlywayPostgresIntegrationTest {
         assertThat(applied).allSatisfy(m -> assertThat(m.getState()).isEqualTo(MigrationState.SUCCESS));
         assertThat(flyway.info().pending()).isEmpty();
         assertThat(Arrays.stream(applied).map(m -> m.getVersion().getVersion()))
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
     }
 
     @Test
@@ -61,7 +63,7 @@ class FlywayPostgresIntegrationTest {
 
         assertThat(tables).contains(
                 "app_user", "court", "schedule", "opening_hours", "booking", "booking_slot", "court_block",
-                "credit_pack", "payment_method", "credit_transaction");
+                "credit_pack", "payment_method", "credit_transaction", "club", "club_membership");
     }
 
     @Test
@@ -73,8 +75,13 @@ class FlywayPostgresIntegrationTest {
 
     @Test
     void seedsTheFourCreditPacks() {
-        List<Map<String, Object>> packs =
-                jdbc.queryForList("SELECT pack_size, price FROM credit_pack ORDER BY pack_size");
+        assertFourPacks("Barcelona");
+        assertFourPacks("Valencia");
+    }
+
+    private void assertFourPacks(String club) {
+        List<Map<String, Object>> packs = jdbc.queryForList("SELECT pack_size, price FROM credit_pack "
+                + "WHERE club_id = (SELECT id FROM club WHERE name = ?) ORDER BY pack_size", club);
 
         assertThat(packs).extracting(row -> row.get("pack_size")).containsExactly(5, 10, 15, 20);
         assertThat(packs).extracting(row -> ((BigDecimal) row.get("price")).toPlainString())
@@ -83,9 +90,11 @@ class FlywayPostgresIntegrationTest {
 
     @Test
     void onlyAllowsTheFourPackSizesOnceEachAndNonNegativePrices() {
-        assertThatThrownBy(() -> jdbc.update("INSERT INTO credit_pack (pack_size, price) VALUES (7, 10.00)"))
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO credit_pack (club_id, pack_size, price) "
+                + "SELECT id, 7, 10.00 FROM club WHERE is_default"))
                 .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update("INSERT INTO credit_pack (pack_size, price) VALUES (5, 10.00)"))
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO credit_pack (club_id, pack_size, price) "
+                + "SELECT id, 5, 10.00 FROM club WHERE is_default"))
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> jdbc.update("UPDATE credit_pack SET price = -1 WHERE pack_size = 5"))
                 .isInstanceOf(DataIntegrityViolationException.class);
@@ -106,7 +115,7 @@ class FlywayPostgresIntegrationTest {
                 "SELECT column_name FROM information_schema.columns WHERE table_name = 'credit_transaction'",
                 String.class);
         assertThat(columns).containsExactlyInAnyOrder("id", "user_id", "type", "credits", "amount", "pack_size",
-                "payment_method_id", "charge_reference", "created_at", "booking_id");
+                "payment_method_id", "charge_reference", "created_at", "booking_id", "club_id");
 
         var amount = jdbc.queryForMap("""
                 SELECT data_type, numeric_precision, numeric_scale, is_nullable FROM information_schema.columns
@@ -147,12 +156,12 @@ class FlywayPostgresIntegrationTest {
         inRolledBackTransaction(() -> {
             long booking = aBooking("v8-ledger@padel.test");
             long user = jdbc.queryForObject("SELECT user_id FROM booking WHERE id = ?", Long.class, booking);
-            jdbc.update("INSERT INTO credit_transaction (user_id, type, credits, amount, pack_size) "
-                    + "VALUES (?, 'PURCHASE', 5, 20.00, 5)", user);
-            jdbc.update("INSERT INTO credit_transaction (user_id, type, credits, booking_id) "
-                    + "VALUES (?, 'CONSUMPTION', -2, ?)", user, booking);
-            jdbc.update("INSERT INTO credit_transaction (user_id, type, credits, booking_id) "
-                    + "VALUES (?, 'REFUND', 2, ?)", user, booking);
+            jdbc.update("INSERT INTO credit_transaction (user_id, type, credits, amount, pack_size, club_id) "
+                    + "VALUES (?, 'PURCHASE', 5, 20.00, 5, " + DEFAULT_CLUB + ")", user);
+            jdbc.update("INSERT INTO credit_transaction (user_id, type, credits, booking_id, club_id) "
+                    + "VALUES (?, 'CONSUMPTION', -2, ?, " + DEFAULT_CLUB + ")", user, booking);
+            jdbc.update("INSERT INTO credit_transaction (user_id, type, credits, booking_id, club_id) "
+                    + "VALUES (?, 'REFUND', 2, ?, " + DEFAULT_CLUB + ")", user, booking);
             jdbc.update("UPDATE booking SET status = 'CANCELLED', refunded_credits = 2, refunded_amount = 0.00, "
                     + "refunded_at = CURRENT_TIMESTAMP WHERE id = ?", booking);
 
@@ -169,8 +178,8 @@ class FlywayPostgresIntegrationTest {
             long booking = aBooking("v8-positive@padel.test");
             long user = jdbc.queryForObject("SELECT user_id FROM booking WHERE id = ?", Long.class, booking);
 
-            assertThatThrownBy(() -> jdbc.update("INSERT INTO credit_transaction (user_id, type, credits, booking_id) "
-                    + "VALUES (?, 'REFUND', 0, ?)", user, booking))
+            assertThatThrownBy(() -> jdbc.update("INSERT INTO credit_transaction (user_id, type, credits, booking_id, club_id) "
+                    + "VALUES (?, 'REFUND', 0, ?, " + DEFAULT_CLUB + ")", user, booking))
                     .isInstanceOf(DataIntegrityViolationException.class);
         });
     }
@@ -181,8 +190,8 @@ class FlywayPostgresIntegrationTest {
             long booking = aBooking("v8-booking@padel.test");
             long user = jdbc.queryForObject("SELECT user_id FROM booking WHERE id = ?", Long.class, booking);
 
-            assertThatThrownBy(() -> jdbc.update("INSERT INTO credit_transaction (user_id, type, credits) "
-                    + "VALUES (?, 'REFUND', 1)", user))
+            assertThatThrownBy(() -> jdbc.update("INSERT INTO credit_transaction (user_id, type, credits, club_id) "
+                    + "VALUES (?, 'REFUND', 1, " + DEFAULT_CLUB + ")", user))
                     .isInstanceOf(DataIntegrityViolationException.class);
         });
     }
@@ -193,8 +202,8 @@ class FlywayPostgresIntegrationTest {
             long booking = aBooking("v8-type@padel.test");
             long user = jdbc.queryForObject("SELECT user_id FROM booking WHERE id = ?", Long.class, booking);
 
-            assertThatThrownBy(() -> jdbc.update("INSERT INTO credit_transaction (user_id, type, credits) "
-                    + "VALUES (?, 'BONUS', 1)", user))
+            assertThatThrownBy(() -> jdbc.update("INSERT INTO credit_transaction (user_id, type, credits, club_id) "
+                    + "VALUES (?, 'BONUS', 1, " + DEFAULT_CLUB + ")", user))
                     .isInstanceOf(DataIntegrityViolationException.class);
         });
     }
@@ -203,7 +212,7 @@ class FlywayPostgresIntegrationTest {
     private long aBooking(String email) {
         jdbc.update("INSERT INTO app_user (email, password_hash, name, role) VALUES (?, 'x', 'V8', 'CLIENT')", email);
         long user = jdbc.queryForObject("SELECT id FROM app_user WHERE email = ?", Long.class, email);
-        jdbc.update("INSERT INTO court (name, type) VALUES (?, 'GLASS')", "V8 " + email);
+        jdbc.update("INSERT INTO court (name, type, club_id) VALUES (?, 'GLASS', " + DEFAULT_CLUB + ")", "V8 " + email);
         long court = jdbc.queryForObject("SELECT id FROM court WHERE name = ?", Long.class, "V8 " + email);
         jdbc.update("INSERT INTO booking (court_id, user_id, date, status, total_price) "
                 + "VALUES (?, ?, CURRENT_DATE, 'CONFIRMED', 16.00)", court, user);

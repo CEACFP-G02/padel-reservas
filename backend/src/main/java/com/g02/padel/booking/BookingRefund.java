@@ -1,5 +1,6 @@
 package com.g02.padel.booking;
 
+import com.g02.padel.club.ClubRepository;
 import com.g02.padel.credit.CreditTransaction;
 import com.g02.padel.credit.CreditTransactionRepository;
 import com.g02.padel.credit.gateway.PaymentGateway;
@@ -22,12 +23,14 @@ public class BookingRefund {
     private static final BigDecimal NONE = new BigDecimal("0.00");
 
     private final CreditTransactionRepository creditTransactionRepository;
+    private final ClubRepository clubRepository;
     private final PaymentGateway paymentGateway;
     private final Clock clock;
 
-    public BookingRefund(CreditTransactionRepository creditTransactionRepository, PaymentGateway paymentGateway,
-                         Clock clock) {
+    public BookingRefund(CreditTransactionRepository creditTransactionRepository, ClubRepository clubRepository,
+                         PaymentGateway paymentGateway, Clock clock) {
         this.creditTransactionRepository = creditTransactionRepository;
+        this.clubRepository = clubRepository;
         this.paymentGateway = paymentGateway;
         this.clock = clock;
     }
@@ -49,6 +52,7 @@ public class BookingRefund {
         if (credits > 0) {
             CreditTransaction refund = new CreditTransaction();
             refund.setUser(booking.getUser());
+            refund.setClub(clubRepository.defaultClub());
             refund.setType(CreditTransactionType.REFUND);
             refund.setCredits(credits);
             refund.setBookingId(booking.getId());

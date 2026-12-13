@@ -6,8 +6,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static com.g02.padel.club.ClubFixtures.barcelona;
 
 import com.g02.padel.auth.dto.RegisterRequest;
+import com.g02.padel.club.Club;
+import com.g02.padel.club.ClubMembership;
+import com.g02.padel.club.ClubMembershipRepository;
+import com.g02.padel.club.ClubRepository;
 import com.g02.padel.shared.enums.Role;
 import com.g02.padel.shared.exception.ConflictException;
 import com.g02.padel.user.User;
@@ -28,6 +33,10 @@ class RegisterClientUseCaseTest {
     private UserRepository userRepository;
     @Mock
     private PasswordEncoder passwordEncoder;
+    @Mock
+    private ClubRepository clubRepository;
+    @Mock
+    private ClubMembershipRepository membershipRepository;
 
     @InjectMocks
     private RegisterClientUseCase registerClient;
@@ -64,6 +73,22 @@ class RegisterClientUseCaseTest {
     }
 
     @Test
+    void theClientJoinsTheDefaultClub() {
+        Club barcelona = barcelona();
+        when(clubRepository.defaultClub()).thenReturn(barcelona);
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        registerClient.execute(new RegisterRequest("Ana", "ana@padel.test", "s3cret-pass", null));
+
+        var user = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(user.capture());
+        var membership = ArgumentCaptor.forClass(ClubMembership.class);
+        verify(membershipRepository).save(membership.capture());
+        assertThat(membership.getValue().getUser()).isSameAs(user.getValue());
+        assertThat(membership.getValue().getClub()).isSameAs(barcelona);
+    }
+
+    @Test
     void rejectsADuplicateEmailWithConflict() {
         when(userRepository.existsByEmail("ana@padel.test")).thenReturn(true);
 
@@ -71,5 +96,6 @@ class RegisterClientUseCaseTest {
                 new RegisterRequest("Ana", "ana@padel.test", "s3cret-pass", null)))
                 .isInstanceOf(ConflictException.class);
         verify(userRepository, never()).save(any());
+        verify(membershipRepository, never()).save(any());
     }
 }

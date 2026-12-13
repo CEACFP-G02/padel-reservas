@@ -3,6 +3,9 @@ package com.g02.padel.booking;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.g02.padel.club.ClubMembership;
+import com.g02.padel.club.ClubMembershipRepository;
+import com.g02.padel.club.ClubRepository;
 import com.g02.padel.court.Court;
 import com.g02.padel.court.CourtRepository;
 import com.g02.padel.schedule.Schedule;
@@ -43,6 +46,10 @@ class BookingRepositoryTest {
     @Autowired
     private UserRepository userRepository;
     @Autowired
+    private ClubRepository clubs;
+    @Autowired
+    private ClubMembershipRepository memberships;
+    @Autowired
     private EntityManager em;
     @Autowired
     private JdbcTemplate jdbc;
@@ -53,6 +60,7 @@ class BookingRepositoryTest {
     @BeforeEach
     void setUp() {
         court = new Court();
+        court.setClub(clubs.defaultClub());
         court.setName("Court " + UUID.randomUUID());
         court.setType(CourtType.GLASS);
         court = courtRepository.save(court);
@@ -62,6 +70,7 @@ class BookingRepositoryTest {
         client.setName("Demo Client");
         client.setRole(Role.CLIENT);
         client = userRepository.save(client);
+        memberships.save(ClubMembership.of(client, clubs.defaultClub()));
     }
 
     @Test

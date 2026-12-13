@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.g02.padel.club.ClubMembershipRepository;
 import com.g02.padel.shared.enums.Role;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -34,6 +35,8 @@ class UserCrudIntegrationTest {
     private ObjectMapper json;
     @Autowired
     private UserRepository userRepository;
+    @Autowired
+    private ClubMembershipRepository memberships;
 
     @Test
     void ownerManagesAClientThroughItsLifecycle() throws Exception {
@@ -48,6 +51,8 @@ class UserCrudIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
         long id = json.readTree(created).get("id").asLong();
         org.assertj.core.api.Assertions.assertThat(userRepository.findById(id).orElseThrow().getRole()).isEqualTo(Role.CLIENT);
+        org.assertj.core.api.Assertions.assertThat(memberships.findByUserId(id)).singleElement()
+                .satisfies(m -> org.assertj.core.api.Assertions.assertThat(m.getClub().getName()).isEqualTo("Barcelona"));
 
         mvc.perform(get("/api/v1/users").param("search", tag))
                 .andExpect(status().isOk())
@@ -62,6 +67,7 @@ class UserCrudIntegrationTest {
         mvc.perform(delete("/api/v1/users/" + id)).andExpect(status().isNoContent());
 
         mvc.perform(get("/api/v1/users/" + id)).andExpect(status().isNotFound());
+        org.assertj.core.api.Assertions.assertThat(memberships.findByUserId(id)).isEmpty();
     }
 
     @Test

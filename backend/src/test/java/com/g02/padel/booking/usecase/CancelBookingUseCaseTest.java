@@ -14,12 +14,15 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static com.g02.padel.club.ClubFixtures.barcelona;
 
 import com.g02.padel.booking.Booking;
 import com.g02.padel.booking.BookingAccess;
 import com.g02.padel.booking.BookingRefund;
 import com.g02.padel.booking.BookingRepository;
 import com.g02.padel.booking.dto.BookingResponse;
+import com.g02.padel.club.Club;
+import com.g02.padel.club.ClubRepository;
 import com.g02.padel.credit.CreditTransaction;
 import com.g02.padel.credit.CreditTransactionRepository;
 import com.g02.padel.credit.gateway.PaymentGateway;
@@ -53,8 +56,10 @@ class CancelBookingUseCaseTest {
     private final BookingRepository bookings = mock(BookingRepository.class);
     private final UserRepository users = mock(UserRepository.class);
     private final CreditTransactionRepository transactions = mock(CreditTransactionRepository.class);
+    private final ClubRepository clubs = mock(ClubRepository.class);
     private final PaymentGateway gateway = mock(PaymentGateway.class);
 
+    private final Club barcelona = barcelona();
     private final User ana = user(42L, "ana@padel.test", "Ana", Role.CLIENT);
     private final User bob = user(43L, "bob@padel.test", "Bob", Role.CLIENT);
     private final User owner = user(1L, "owner@padel.test", "Owner", Role.OWNER);
@@ -62,6 +67,7 @@ class CancelBookingUseCaseTest {
 
     @BeforeEach
     void setUp() {
+        when(clubs.defaultClub()).thenReturn(barcelona);
         when(users.findByEmail("ana@padel.test")).thenReturn(Optional.of(ana));
         when(users.findByEmail("bob@padel.test")).thenReturn(Optional.of(bob));
         when(users.findByEmail("owner@padel.test")).thenReturn(Optional.of(owner));
@@ -124,7 +130,7 @@ class CancelBookingUseCaseTest {
 
     private CancelBookingUseCase useCaseAt(Clock clock) {
         return new CancelBookingUseCase(new BookingAccess(bookings, users, clock, 24),
-                new BookingRefund(transactions, gateway, clock), clock);
+                new BookingRefund(transactions, clubs, gateway, clock), clock);
     }
 
     /** Ana's booking is two slots of 16.00 (32.00); the payment split is set per test. */
@@ -156,6 +162,7 @@ class CancelBookingUseCaseTest {
             assertThat(refund.getType()).isEqualTo(CreditTransactionType.REFUND);
             assertThat(refund.getCredits()).isEqualTo(2);
             assertThat(refund.getUser()).isSameAs(ana);
+            assertThat(refund.getClub()).isSameAs(barcelona);
             assertThat(refund.getBookingId()).isEqualTo(5001L);
             assertThat(refund.getCreatedAt()).isEqualTo(refundedAt);
             verifyNoInteractions(gateway);
@@ -264,6 +271,7 @@ class CancelBookingUseCaseTest {
 
             CreditTransaction refund = savedRefund();
             assertThat(refund.getUser()).isSameAs(ana);
+            assertThat(refund.getClub()).isSameAs(barcelona);
             assertThat(refund.getCredits()).isEqualTo(2);
             assertThat(response.refund().credits()).isEqualTo(2);
         }

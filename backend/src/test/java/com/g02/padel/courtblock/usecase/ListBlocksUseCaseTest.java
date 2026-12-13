@@ -5,6 +5,7 @@ import static com.g02.padel.availability.AvailabilityFixtures.block;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.g02.padel.club.ClubRepository;
 import com.g02.padel.court.Court;
 import com.g02.padel.court.CourtRepository;
 import com.g02.padel.courtblock.CourtBlockRepository;
@@ -30,6 +31,8 @@ class ListBlocksUseCaseTest {
     @Autowired
     private CourtRepository courtRepository;
     @Autowired
+    private ClubRepository clubs;
+    @Autowired
     private CourtBlockRepository blockRepository;
     @Autowired
     private ListBlocksUseCase listBlocks;
@@ -47,8 +50,9 @@ class ListBlocksUseCaseTest {
         blockRepository.save(block(other, MONDAY, "08:00", "09:00"));
     }
 
-    private static Court court() {
+    private Court court() {
         var court = new Court();
+        court.setClub(clubs.defaultClub());
         court.setName("Court " + UUID.randomUUID());
         court.setType(CourtType.GLASS);
         return court;

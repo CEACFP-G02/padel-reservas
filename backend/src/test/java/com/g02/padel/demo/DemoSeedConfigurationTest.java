@@ -5,6 +5,8 @@ import static org.mockito.Mockito.mock;
 
 import com.g02.padel.availability.CourtDaySlotCalculator;
 import com.g02.padel.booking.BookingRepository;
+import com.g02.padel.club.ClubMembershipRepository;
+import com.g02.padel.club.ClubRepository;
 import com.g02.padel.court.CourtRepository;
 import com.g02.padel.schedule.ScheduleRepository;
 import com.g02.padel.user.UserRepository;
@@ -21,6 +23,8 @@ class DemoSeedConfigurationTest {
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withUserConfiguration(DemoSeedConfiguration.class)
             .withBean(UserRepository.class, () -> mock(UserRepository.class))
+            .withBean(ClubRepository.class, () -> mock(ClubRepository.class))
+            .withBean(ClubMembershipRepository.class, () -> mock(ClubMembershipRepository.class))
             .withBean(CourtRepository.class, () -> mock(CourtRepository.class))
             .withBean(ScheduleRepository.class, () -> mock(ScheduleRepository.class))
             .withBean(BookingRepository.class, () -> mock(BookingRepository.class))

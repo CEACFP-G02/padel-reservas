@@ -2,6 +2,8 @@ package com.g02.padel.demo;
 
 import com.g02.padel.availability.CourtDaySlotCalculator;
 import com.g02.padel.booking.BookingRepository;
+import com.g02.padel.club.ClubMembershipRepository;
+import com.g02.padel.club.ClubRepository;
 import com.g02.padel.court.CourtRepository;
 import com.g02.padel.schedule.ScheduleRepository;
 import com.g02.padel.user.UserRepository;
@@ -23,12 +25,15 @@ public class DemoSeedConfiguration {
     private static final long SEED = 42L;
 
     @Bean
-    DemoHistorySeeder demoHistorySeeder(UserRepository users, CourtRepository courts, ScheduleRepository schedules,
+    DemoHistorySeeder demoHistorySeeder(UserRepository users, ClubRepository clubs,
+                                        ClubMembershipRepository memberships, CourtRepository courts,
+                                        ScheduleRepository schedules,
                                         BookingRepository bookings, CourtDaySlotCalculator calculator,
                                         PasswordEncoder passwordEncoder, Clock clock,
                                         TransactionTemplate transactions) {
-        return new DemoHistorySeeder(users, courts, schedules, bookings, calculator, passwordEncoder, clock,
-                transactions, new DemoBookingPlanner(new DemoOccupancyModel(), new Random(SEED)));
+        return new DemoHistorySeeder(users, clubs, memberships, courts, schedules, bookings, calculator,
+                passwordEncoder, clock, transactions,
+                new DemoBookingPlanner(new DemoOccupancyModel(), new Random(SEED)));
     }
 
     @Bean

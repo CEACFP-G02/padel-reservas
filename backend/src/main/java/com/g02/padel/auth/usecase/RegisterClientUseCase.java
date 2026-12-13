@@ -1,6 +1,9 @@
 package com.g02.padel.auth.usecase;
 
 import com.g02.padel.auth.dto.RegisterRequest;
+import com.g02.padel.club.ClubMembership;
+import com.g02.padel.club.ClubMembershipRepository;
+import com.g02.padel.club.ClubRepository;
 import com.g02.padel.shared.enums.Role;
 import com.g02.padel.shared.exception.ConflictException;
 import com.g02.padel.user.User;
@@ -11,16 +14,24 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** UC: a visitor registers as a CLIENT (then logs in to get tokens). OWNER accounts are never self-registered. */
+/**
+ * UC: a visitor registers as a CLIENT of the default club (then logs in to get tokens). OWNER accounts are never
+ * self-registered.
+ */
 @Service
 public class RegisterClientUseCase {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final ClubRepository clubRepository;
+    private final ClubMembershipRepository membershipRepository;
 
-    public RegisterClientUseCase(UserRepository userRepository, PasswordEncoder passwordEncoder) {
+    public RegisterClientUseCase(UserRepository userRepository, PasswordEncoder passwordEncoder,
+                                 ClubRepository clubRepository, ClubMembershipRepository membershipRepository) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
+        this.clubRepository = clubRepository;
+        this.membershipRepository = membershipRepository;
     }
 
     @Transactional
@@ -36,6 +47,8 @@ public class RegisterClientUseCase {
         user.setPasswordHash(passwordEncoder.encode(request.password()));
         user.setRole(Role.CLIENT);
         user.setActive(true);
-        return UserMapper.toResponse(userRepository.save(user));
+        User saved = userRepository.save(user);
+        membershipRepository.save(ClubMembership.of(saved, clubRepository.defaultClub()));
+        return UserMapper.toResponse(saved);
     }
 }

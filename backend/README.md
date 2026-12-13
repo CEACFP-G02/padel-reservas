@@ -66,6 +66,7 @@ src/main/java/com/g02/padel/
 ├── PadelApplication.java
 ├── auth/          login, register, refresh, current user
 ├── user/          clients (OWNER management)
+├── club/          clubs and client memberships
 ├── court/         courts
 ├── schedule/      per-court schedule + opening hours
 ├── availability/  computed free slots (schedule − bookings − blocks)

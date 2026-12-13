@@ -6,5 +6,5 @@ import java.util.List;
 
 public interface CreditPackRepository extends JpaRepository<CreditPack, Long> {
 
-    List<CreditPack> findAllByOrderBySizeAsc();
+    List<CreditPack> findByClubIdOrderBySizeAsc(Long clubId);
 }

@@ -4,7 +4,11 @@ import static com.g02.padel.user.usecase.UserFixtures.client;
 import static com.g02.padel.user.usecase.UserFixtures.user;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.g02.padel.club.ClubMembership;
+import com.g02.padel.club.ClubMembershipRepository;
+import com.g02.padel.club.ClubRepository;
 import com.g02.padel.shared.enums.Role;
+import com.g02.padel.user.User;
 import com.g02.padel.user.UserRepository;
 import com.g02.padel.user.dto.ClientResponse;
 import java.util.UUID;
@@ -34,6 +38,11 @@ class ListClientsUseCaseTest {
     private UserRepository userRepository;
 
     @Autowired
+    private ClubRepository clubs;
+    @Autowired
+    private ClubMembershipRepository memberships;
+
+    @Autowired
     private ListClientsUseCase listClients;
 
     private String tag;
@@ -41,10 +50,14 @@ class ListClientsUseCaseTest {
     @BeforeEach
     void setUp() {
         tag = UUID.randomUUID().toString().substring(0, 8);
-        userRepository.save(client(null, "Carla Ruiz", "carla." + tag + "@padel.test", "611222333", true));
-        userRepository.save(client(null, "Ana López", "ana." + tag + "@padel.test", "600000000", true));
-        userRepository.save(client(null, "Bruno Gil", "bruno." + tag + "@padel.test", null, false));
+        saveMember(client(null, "Carla Ruiz", "carla." + tag + "@padel.test", "611222333", true));
+        saveMember(client(null, "Ana López", "ana." + tag + "@padel.test", "600000000", true));
+        saveMember(client(null, "Bruno Gil", "bruno." + tag + "@padel.test", null, false));
         userRepository.save(user(null, "Olga Owner", "owner." + tag + "@padel.test", null, Role.OWNER, true));
+    }
+
+    private void saveMember(User client) {
+        memberships.save(ClubMembership.of(userRepository.save(client), clubs.defaultClub()));
     }
 
     @Test

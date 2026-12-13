@@ -4,6 +4,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.g02.padel.club.ClubRepository;
 import com.g02.padel.shared.enums.CourtType;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,6 +28,8 @@ class CourtVisibilityIntegrationTest {
     private MockMvc mvc;
     @Autowired
     private CourtRepository courtRepository;
+    @Autowired
+    private ClubRepository clubs;
 
     private Long activeId;
     private Long inactiveId;
@@ -77,8 +80,9 @@ class CourtVisibilityIntegrationTest {
                 .andExpect(jsonPath("$.active").value(false));
     }
 
-    private static Court court(String name, boolean active) {
+    private Court court(String name, boolean active) {
         var court = new Court();
+        court.setClub(clubs.defaultClub());
         court.setName(name);
         court.setType(CourtType.GLASS);
         court.setIndoor(false);

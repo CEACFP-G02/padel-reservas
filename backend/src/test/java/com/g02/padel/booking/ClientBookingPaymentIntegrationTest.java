@@ -11,6 +11,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.g02.padel.club.ClubMembership;
+import com.g02.padel.club.ClubMembershipRepository;
+import com.g02.padel.club.ClubRepository;
 import com.g02.padel.credit.CreditTransaction;
 import com.g02.padel.credit.CreditTransactionRepository;
 import com.g02.padel.credit.gateway.MockPaymentGateway;
@@ -71,6 +74,10 @@ class ClientBookingPaymentIntegrationTest {
     @Autowired
     private UserRepository users;
     @Autowired
+    private ClubRepository clubs;
+    @Autowired
+    private ClubMembershipRepository memberships;
+    @Autowired
     private CourtRepository courts;
     @Autowired
     private ScheduleRepository schedules;
@@ -91,6 +98,7 @@ class ClientBookingPaymentIntegrationTest {
         other = newUser(OTHER, Role.CLIENT);
         newUser(OWNER, Role.OWNER);
         court = new Court();
+        court.setClub(clubs.defaultClub());
         court.setName("Court " + UUID.randomUUID());
         court.setType(CourtType.GLASS);
         court = courts.save(court);
@@ -118,6 +126,7 @@ class ClientBookingPaymentIntegrationTest {
                 court.getId());
         jdbc.update("DELETE FROM schedule WHERE court_id = ?", court.getId());
         jdbc.update("DELETE FROM court WHERE id = ?", court.getId());
+        jdbc.update("DELETE FROM club_membership WHERE user_id IN (" + ids + ")");
         jdbc.update("DELETE FROM app_user WHERE id IN (" + ids + ")");
     }
 
@@ -313,6 +322,7 @@ class ClientBookingPaymentIntegrationTest {
     private void giveCredits(User client, int credits) {
         CreditTransaction purchase = new CreditTransaction();
         purchase.setUser(client);
+        purchase.setClub(clubs.defaultClub());
         purchase.setType(CreditTransactionType.PURCHASE);
         purchase.setCredits(credits);
         purchase.setAmount(new BigDecimal("0.00"));
@@ -326,6 +336,10 @@ class ClientBookingPaymentIntegrationTest {
         user.setName("User " + email);
         user.setPasswordHash("x");
         user.setRole(role);
-        return users.save(user);
+        user = users.save(user);
+        if (role == Role.CLIENT) {
+            memberships.save(ClubMembership.of(user, clubs.defaultClub()));
+        }
+        return user;
     }
 }

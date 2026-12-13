@@ -6,6 +6,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.g02.padel.club.ClubMembership;
+import com.g02.padel.club.ClubMembershipRepository;
+import com.g02.padel.club.ClubRepository;
 import com.g02.padel.shared.enums.Role;
 import com.g02.padel.user.User;
 import com.g02.padel.user.UserRepository;
@@ -37,6 +40,10 @@ class UpdateProfileControllerTest {
     private MockMvc mvc;
     @Autowired
     private UserRepository users;
+    @Autowired
+    private ClubRepository clubs;
+    @Autowired
+    private ClubMembershipRepository memberships;
 
     private User ana;
 
@@ -151,6 +158,10 @@ class UpdateProfileControllerTest {
         user.setName(name);
         user.setPhone(phone);
         user.setRole(role);
-        return users.save(user);
+        user = users.save(user);
+        if (role == Role.CLIENT) {
+            memberships.save(ClubMembership.of(user, clubs.defaultClub()));
+        }
+        return user;
     }
 }

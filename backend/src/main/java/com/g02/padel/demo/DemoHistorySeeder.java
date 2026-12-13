@@ -5,6 +5,9 @@ import com.g02.padel.availability.SlotState;
 import com.g02.padel.booking.Booking;
 import com.g02.padel.booking.BookingRepository;
 import com.g02.padel.booking.BookingSlot;
+import com.g02.padel.club.ClubMembership;
+import com.g02.padel.club.ClubMembershipRepository;
+import com.g02.padel.club.ClubRepository;
 import com.g02.padel.court.Court;
 import com.g02.padel.court.CourtRepository;
 import com.g02.padel.schedule.Schedule;
@@ -39,6 +42,8 @@ public class DemoHistorySeeder {
     private static final Logger log = LoggerFactory.getLogger(DemoHistorySeeder.class);
 
     private final UserRepository userRepository;
+    private final ClubRepository clubRepository;
+    private final ClubMembershipRepository membershipRepository;
     private final CourtRepository courtRepository;
     private final ScheduleRepository scheduleRepository;
     private final BookingRepository bookingRepository;
@@ -48,11 +53,14 @@ public class DemoHistorySeeder {
     private final TransactionOperations transactions;
     private final DemoBookingPlanner planner;
 
-    public DemoHistorySeeder(UserRepository userRepository, CourtRepository courtRepository,
+    public DemoHistorySeeder(UserRepository userRepository, ClubRepository clubRepository,
+                             ClubMembershipRepository membershipRepository, CourtRepository courtRepository,
                              ScheduleRepository scheduleRepository, BookingRepository bookingRepository,
                              CourtDaySlotCalculator calculator, PasswordEncoder passwordEncoder, Clock clock,
                              TransactionOperations transactions, DemoBookingPlanner planner) {
         this.userRepository = userRepository;
+        this.clubRepository = clubRepository;
+        this.membershipRepository = membershipRepository;
         this.courtRepository = courtRepository;
         this.scheduleRepository = scheduleRepository;
         this.bookingRepository = bookingRepository;
@@ -65,7 +73,8 @@ public class DemoHistorySeeder {
 
     /** Creates the demo history once; returns how many bookings were created (0 when already seeded). */
     public int seed() {
-        User demo = userRepository.findByEmail(DEMO_EMAIL).orElseGet(this::createDemoClient);
+        User demo = userRepository.findByEmail(DEMO_EMAIL).orElseGet(
+                () -> transactions.execute(status -> createDemoClient()));
         if (demo.getId() != null && bookingRepository.existsByUserId(demo.getId())) {
             log.info("Demo history already present for {}: nothing seeded", DEMO_EMAIL);
             return 0;
@@ -117,13 +126,15 @@ public class DemoHistorySeeder {
         return booking;
     }
 
-    /** The demo client has a random password: it is not meant to log in. */
+    /** A member of the default club with a random password: it is not meant to log in. */
     private User createDemoClient() {
         User user = new User();
         user.setEmail(DEMO_EMAIL);
         user.setName("Cliente Demo");
         user.setRole(Role.CLIENT);
         user.setPasswordHash(passwordEncoder.encode(UUID.randomUUID().toString()));
-        return userRepository.save(user);
+        User saved = userRepository.save(user);
+        membershipRepository.save(ClubMembership.of(saved, clubRepository.defaultClub()));
+        return saved;
     }
 }

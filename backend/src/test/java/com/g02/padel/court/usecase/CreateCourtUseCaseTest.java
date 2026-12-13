@@ -6,7 +6,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static com.g02.padel.club.ClubFixtures.barcelona;
 
+import com.g02.padel.club.Club;
+import com.g02.padel.club.ClubRepository;
 import com.g02.padel.court.Court;
 import com.g02.padel.court.CourtRepository;
 import com.g02.padel.court.dto.CourtRequest;
@@ -29,12 +32,17 @@ class CreateCourtUseCaseTest {
 
     @Mock
     private CourtRepository courtRepository;
+    @Mock
+    private ClubRepository clubRepository;
 
     @InjectMocks
     private CreateCourtUseCase createCourt;
 
+    private final Club barcelona = barcelona();
+
     @BeforeEach
     void setUp() {
+        when(clubRepository.defaultClub()).thenReturn(barcelona);
         when(courtRepository.save(any(Court.class))).thenAnswer(inv -> {
             Court c = inv.getArgument(0);
             c.setId(7L);
@@ -56,6 +64,15 @@ class CreateCourtUseCaseTest {
         var saved = ArgumentCaptor.forClass(Court.class);
         verify(courtRepository).save(saved.capture());
         assertThat(saved.getValue().isActive()).isTrue();
+    }
+
+    @Test
+    void theCourtBelongsToTheDefaultClub() {
+        createCourt.execute(new CourtRequest("Court 7", CourtType.GLASS, false, null));
+
+        var saved = ArgumentCaptor.forClass(Court.class);
+        verify(courtRepository).save(saved.capture());
+        assertThat(saved.getValue().getClub()).isSameAs(barcelona);
     }
 
     @Test

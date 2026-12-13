@@ -4,11 +4,13 @@ import static com.g02.padel.user.usecase.UserFixtures.client;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.g02.padel.booking.BookingRepository;
+import com.g02.padel.club.ClubMembershipRepository;
 import com.g02.padel.shared.enums.Role;
 import com.g02.padel.shared.exception.NotFoundException;
 import com.g02.padel.user.User;
@@ -27,6 +29,8 @@ class DeleteClientUseCaseTest {
     private UserRepository userRepository;
     @Mock
     private BookingRepository bookingRepository;
+    @Mock
+    private ClubMembershipRepository membershipRepository;
 
     @InjectMocks
     private DeleteClientUseCase deleteClient;
@@ -41,17 +45,20 @@ class DeleteClientUseCaseTest {
 
         assertThat(ana.isActive()).isFalse();
         verify(userRepository, never()).delete(any(User.class));
+        verify(membershipRepository, never()).deleteByUserId(any());
     }
 
     @Test
-    void deletesAClientWithoutBookingsForGood() {
+    void deletesAClientWithoutBookingsAndItsMembershipsForGood() {
         var ana = client(42L, "Ana López", "ana@padel.test", null, true);
         when(userRepository.findByIdAndRole(42L, Role.CLIENT)).thenReturn(Optional.of(ana));
         when(bookingRepository.existsByUserId(42L)).thenReturn(false);
 
         deleteClient.execute(42L);
 
-        verify(userRepository).delete(ana);
+        var inOrder = inOrder(membershipRepository, userRepository);
+        inOrder.verify(membershipRepository).deleteByUserId(42L);
+        inOrder.verify(userRepository).delete(ana);
     }
 
     @Test

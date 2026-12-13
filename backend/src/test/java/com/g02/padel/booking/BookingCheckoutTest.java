@@ -1,5 +1,6 @@
 package com.g02.padel.booking;
 
+import static com.g02.padel.club.ClubFixtures.barcelona;
 import static com.g02.padel.credit.usecase.PaymentMethodFixtures.client;
 import static com.g02.padel.credit.usecase.PaymentMethodFixtures.method;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -13,6 +14,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.g02.padel.booking.dto.BookingPaymentResponse;
+import com.g02.padel.club.Club;
+import com.g02.padel.club.ClubRepository;
 import com.g02.padel.credit.CreditTransaction;
 import com.g02.padel.credit.CreditTransactionRepository;
 import com.g02.padel.credit.PaymentMethod;
@@ -45,10 +48,12 @@ class BookingCheckoutTest {
     private final CreditTransactionRepository transactions = mock(CreditTransactionRepository.class);
     private final PaymentMethodRepository methods = mock(PaymentMethodRepository.class);
     private final UserRepository users = mock(UserRepository.class);
+    private final ClubRepository clubs = mock(ClubRepository.class);
     private final PaymentGateway gateway = mock(PaymentGateway.class);
-    private final BookingCheckout checkout = new BookingCheckout(transactions, methods, users, gateway,
+    private final BookingCheckout checkout = new BookingCheckout(transactions, methods, users, clubs, gateway,
             Clock.fixed(NOW, ZoneId.of("Europe/Madrid")));
 
+    private final Club barcelona = barcelona();
     private final User ana = client(42L, "ana@padel.test");
     private final PaymentMethod card = method(7L, ana, "4242", true);
     private final List<BookingSlot> twoSlots = List.of(
@@ -58,6 +63,7 @@ class BookingCheckoutTest {
 
     @BeforeEach
     void setUp() {
+        when(clubs.defaultClub()).thenReturn(barcelona);
         when(users.findByIdForUpdate(42L)).thenReturn(Optional.of(ana));
         when(methods.findByIdAndUserIdAndActiveTrue(7L, 42L)).thenReturn(Optional.of(card));
         booking.setId(5001L);
@@ -74,6 +80,7 @@ class BookingCheckoutTest {
 
         CreditTransaction consumption = savedConsumption();
         assertThat(consumption.getUser()).isSameAs(ana);
+        assertThat(consumption.getClub()).isSameAs(barcelona);
         assertThat(consumption.getCredits()).isEqualTo(-2);
         assertThat(consumption.getBookingId()).isEqualTo(5001L);
         assertThat(consumption.getCreatedAt()).isEqualTo(LocalDateTime.of(2026, 6, 8, 10, 15));

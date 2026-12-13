@@ -1,5 +1,6 @@
 package com.g02.padel.credit.usecase;
 
+import static com.g02.padel.club.ClubFixtures.barcelona;
 import static com.g02.padel.credit.usecase.CreditPackFixtures.pack;
 import static com.g02.padel.credit.usecase.PaymentMethodFixtures.CLIENT_EMAIL;
 import static com.g02.padel.credit.usecase.PaymentMethodFixtures.client;
@@ -13,6 +14,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.g02.padel.club.Club;
+import com.g02.padel.club.ClubRepository;
 import com.g02.padel.credit.CreditPackRepository;
 import com.g02.padel.credit.CreditTransaction;
 import com.g02.padel.credit.CreditTransactionRepository;
@@ -48,15 +51,18 @@ class PurchaseCreditsUseCaseTest {
     private final PaymentMethodRepository methods = mock(PaymentMethodRepository.class);
     private final CreditTransactionRepository transactions = mock(CreditTransactionRepository.class);
     private final UserRepository users = mock(UserRepository.class);
+    private final ClubRepository clubs = mock(ClubRepository.class);
     private final PaymentGateway gateway = mock(PaymentGateway.class);
     private final PurchaseCreditsUseCase useCase = new PurchaseCreditsUseCase(packs, methods, transactions, users,
-            gateway, Clock.fixed(NOW, ZoneId.of("Europe/Madrid")));
+            clubs, gateway, Clock.fixed(NOW, ZoneId.of("Europe/Madrid")));
 
+    private final Club barcelona = barcelona();
     private final User ana = client(42L, CLIENT_EMAIL);
     private final PaymentMethod card = method(7L, ana, "4242", true);
 
     @BeforeEach
     void setUp() {
+        when(clubs.defaultClub()).thenReturn(barcelona);
         when(users.findByEmail(CLIENT_EMAIL)).thenReturn(Optional.of(ana));
         when(packs.findById(2L)).thenReturn(Optional.of(pack(2L, 10, "140.00")));
         when(methods.findByIdAndUserIdAndActiveTrue(7L, 42L)).thenReturn(Optional.of(card));
@@ -79,6 +85,7 @@ class PurchaseCreditsUseCaseTest {
         verify(transactions).save(saved.capture());
         CreditTransaction purchase = saved.getValue();
         assertThat(purchase.getUser()).isSameAs(ana);
+        assertThat(purchase.getClub()).isSameAs(barcelona);
         assertThat(purchase.getType()).isEqualTo(CreditTransactionType.PURCHASE);
         assertThat(purchase.getCredits()).isEqualTo(10);
         assertThat(purchase.getAmount()).isEqualByComparingTo("140.00");

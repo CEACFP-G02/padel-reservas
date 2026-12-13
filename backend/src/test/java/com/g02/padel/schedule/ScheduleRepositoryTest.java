@@ -3,6 +3,7 @@ package com.g02.padel.schedule;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.g02.padel.club.ClubRepository;
 import com.g02.padel.court.Court;
 import com.g02.padel.court.CourtRepository;
 import com.g02.padel.shared.enums.CourtType;
@@ -31,6 +32,8 @@ class ScheduleRepositoryTest {
     @Autowired
     private CourtRepository courtRepository;
     @Autowired
+    private ClubRepository clubs;
+    @Autowired
     private EntityManager em;
     @Autowired
     private JdbcTemplate jdbc;
@@ -40,6 +43,7 @@ class ScheduleRepositoryTest {
     @BeforeEach
     void setUp() {
         court = new Court();
+        court.setClub(clubs.defaultClub());
         court.setName("Court " + UUID.randomUUID());
         court.setType(CourtType.GLASS);
         court = courtRepository.save(court);

@@ -12,12 +12,17 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static com.g02.padel.club.ClubFixtures.barcelona;
 
 import com.g02.padel.availability.CourtDaySlotCalculator;
 import com.g02.padel.availability.SlotState;
 import com.g02.padel.availability.SlotStatus;
 import com.g02.padel.booking.Booking;
 import com.g02.padel.booking.BookingRepository;
+import com.g02.padel.club.Club;
+import com.g02.padel.club.ClubMembership;
+import com.g02.padel.club.ClubMembershipRepository;
+import com.g02.padel.club.ClubRepository;
 import com.g02.padel.court.Court;
 import com.g02.padel.court.CourtRepository;
 import com.g02.padel.schedule.Schedule;
@@ -53,6 +58,8 @@ class DemoHistorySeederTest {
             ZoneId.of("Europe/Madrid"));
 
     private final UserRepository users = mock(UserRepository.class);
+    private final ClubRepository clubs = mock(ClubRepository.class);
+    private final ClubMembershipRepository memberships = mock(ClubMembershipRepository.class);
     private final CourtRepository courts = mock(CourtRepository.class);
     private final ScheduleRepository schedules = mock(ScheduleRepository.class);
     private final BookingRepository bookings = mock(BookingRepository.class);
@@ -84,7 +91,7 @@ class DemoHistorySeederTest {
             return List.of();
         });
         when(encoder.encode(anyString())).thenReturn("$2a$hash");
-        seeder = new DemoHistorySeeder(users, courts, schedules, bookings, calculator, encoder, CLOCK,
+        seeder = new DemoHistorySeeder(users, clubs, memberships, courts, schedules, bookings, calculator, encoder, CLOCK,
                 TransactionOperations.withoutTransaction(), new DemoBookingPlanner(new DemoOccupancyModel(), new Random(3)));
     }
 
@@ -123,6 +130,8 @@ class DemoHistorySeederTest {
     void createsTheDemoClientWhenMissing() {
         when(users.findByEmail(DemoHistorySeeder.DEMO_EMAIL)).thenReturn(Optional.empty());
         when(users.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        Club barcelona = barcelona();
+        when(clubs.defaultClub()).thenReturn(barcelona);
 
         seeder.seed();
 
@@ -131,6 +140,10 @@ class DemoHistorySeederTest {
         assertThat(created.getValue().getEmail()).isEqualTo("demo@padel.test");
         assertThat(created.getValue().getRole()).isEqualTo(Role.CLIENT);
         assertThat(created.getValue().getPasswordHash()).isEqualTo("$2a$hash");
+        ArgumentCaptor<ClubMembership> membership = ArgumentCaptor.forClass(ClubMembership.class);
+        verify(memberships).save(membership.capture());
+        assertThat(membership.getValue().getUser()).isSameAs(created.getValue());
+        assertThat(membership.getValue().getClub()).isSameAs(barcelona);
     }
 
     @Test
