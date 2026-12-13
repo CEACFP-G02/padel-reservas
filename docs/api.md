@@ -525,7 +525,8 @@ List — `GET /users?search=ana&page=0&size=20` → `200` + `PageResponse<Client
 - Active and inactive clients of the active club, sorted by `name` ascending unless `sort` is given.
 - `search` (optional) matches clients whose name, email or phone contains it, ignoring case.
 
-Create — `POST /users` → `201` + the client:
+Create — `POST /users` → `201` + the client (new account) / `200` + the client (existing account added, or already a
+member):
 ```json
 { "name": "Ana López", "email": "ana@padel.test", "password": "s3cret-pass", "phone": "600000000" }
 ```
@@ -535,7 +536,7 @@ Create — `POST /users` → `201` + the client:
 - The account is always a `CLIENT` and starts active, whatever else the body contains. It is a member of the active
   club only.
 - Emails are stored trimmed and lower-cased.
-- **The email already belongs to a client** → that client is added to the active club and returned (`201`). The account
+- **The email already belongs to a client** → that client is added to the active club and returned (`200`). The account
   is left **unchanged**: the `name`, `password` and `phone` sent are ignored, and an inactive account stays inactive
   (check `active` in the response). If they are already a member, nothing changes.
 - The email belongs to an OWNER → `409` (`"Email owner@padel.test is already registered"`).

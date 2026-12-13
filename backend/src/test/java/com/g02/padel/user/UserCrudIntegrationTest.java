@@ -97,7 +97,7 @@ class UserCrudIntegrationTest {
 
         mvc.perform(post("/api/v1/users").contentType(MediaType.APPLICATION_JSON)
                         .content(body.replace("dup.", "DUP.").replace("Ana", "Other")))
-                .andExpect(status().isCreated())
+                .andExpect(status().isOk())
                 .andExpect(content().json(first, true));
         assertThat(memberships.findByUserId(json.readTree(first).get("id").asLong())).hasSize(1);
     }

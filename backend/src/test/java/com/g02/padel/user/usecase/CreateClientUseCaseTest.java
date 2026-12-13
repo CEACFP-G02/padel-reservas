@@ -57,7 +57,7 @@ class CreateClientUseCaseTest {
             return u;
         });
 
-        var response = createClient.execute(CLUB, 
+        var result = createClient.execute(CLUB,
                 new CreateClientRequest(" Ana López ", " Ana@Padel.TEST ", "s3cret-pass", "600000000"));
 
         var saved = ArgumentCaptor.forClass(User.class);
@@ -65,7 +65,8 @@ class CreateClientUseCaseTest {
         assertThat(saved.getValue().getRole()).isEqualTo(Role.CLIENT);
         assertThat(saved.getValue().getPasswordHash()).isEqualTo("$2a$hash");
         assertThat(saved.getValue().isActive()).isTrue();
-        assertThat(response).isEqualTo(new ClientResponse(42L, "Ana López", "ana@padel.test", "600000000", true));
+        assertThat(result).isEqualTo(new CreateClientResult(
+                new ClientResponse(42L, "Ana López", "ana@padel.test", "600000000", true), true));
     }
 
     @Test
@@ -73,9 +74,10 @@ class CreateClientUseCaseTest {
         when(userRepository.findByEmail("ana@padel.test")).thenReturn(Optional.empty());
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        var response = createClient.execute(CLUB, new CreateClientRequest("Ana López", "ana@padel.test", "s3cret-pass", "  "));
+        var result = createClient.execute(CLUB, new CreateClientRequest("Ana López", "ana@padel.test", "s3cret-pass", "  "));
 
-        assertThat(response.phone()).isNull();
+        assertThat(result.client().phone()).isNull();
+        assertThat(result.created()).isTrue();
     }
 
     @Test
@@ -84,8 +86,9 @@ class CreateClientUseCaseTest {
         when(clubRepository.getReferenceById(CLUB)).thenReturn(club);
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        createClient.execute(CLUB, new CreateClientRequest("Ana", "ana@padel.test", "s3cret-pass", null));
+        var result = createClient.execute(CLUB, new CreateClientRequest("Ana", "ana@padel.test", "s3cret-pass", null));
 
+        assertThat(result.created()).isTrue();
         var user = ArgumentCaptor.forClass(User.class);
         verify(userRepository).save(user.capture());
         var membership = ArgumentCaptor.forClass(ClubMembership.class);
@@ -102,14 +105,15 @@ class CreateClientUseCaseTest {
         when(membershipRepository.existsByUserIdAndClubId(42L, CLUB)).thenReturn(false);
         when(clubRepository.getReferenceById(CLUB)).thenReturn(club);
 
-        var response = createClient.execute(CLUB,
+        var result = createClient.execute(CLUB,
                 new CreateClientRequest("Other name", "ANA@padel.test", "other-pass", "699999999"));
 
         var membership = ArgumentCaptor.forClass(ClubMembership.class);
         verify(membershipRepository).save(membership.capture());
         assertThat(membership.getValue().getUser()).isSameAs(ana);
         assertThat(membership.getValue().getClub()).isSameAs(club);
-        assertThat(response).isEqualTo(new ClientResponse(42L, "Ana López", "ana@padel.test", "600000000", false));
+        assertThat(result).isEqualTo(new CreateClientResult(
+                new ClientResponse(42L, "Ana López", "ana@padel.test", "600000000", false), false));
         assertThat(ana.getPasswordHash()).isEqualTo("$2a$hash");
         verify(userRepository, never()).save(any());
         verifyNoInteractions(passwordEncoder);
@@ -121,9 +125,10 @@ class CreateClientUseCaseTest {
                 .thenReturn(Optional.of(client(42L, "Ana López", "ana@padel.test", null, true)));
         when(membershipRepository.existsByUserIdAndClubId(42L, CLUB)).thenReturn(true);
 
-        var response = createClient.execute(CLUB, new CreateClientRequest("Ana", "ana@padel.test", "s3cret-pass", null));
+        var result = createClient.execute(CLUB, new CreateClientRequest("Ana", "ana@padel.test", "s3cret-pass", null));
 
-        assertThat(response.id()).isEqualTo(42L);
+        assertThat(result.client().id()).isEqualTo(42L);
+        assertThat(result.created()).isFalse();
         verify(membershipRepository, never()).save(any());
     }
 

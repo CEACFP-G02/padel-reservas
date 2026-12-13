@@ -82,7 +82,7 @@ class ClientClubIsolationIntegrationTest extends ClubIntegrationSupport {
     void creatingAClientOfAnotherClubAddsThemWithTheSameAccount() throws Exception {
         User ana = newClient(CLIENT, theirs);
 
-        in(ours, create(CLIENT)).andExpect(status().isCreated())
+        in(ours, create(CLIENT)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(ana.getId()))
                 .andExpect(jsonPath("$.name").value("Club Client"));
 

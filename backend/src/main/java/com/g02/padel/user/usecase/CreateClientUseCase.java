@@ -9,15 +9,15 @@ import com.g02.padel.shared.exception.ConflictException;
 import com.g02.padel.user.User;
 import com.g02.padel.user.UserMapper;
 import com.g02.padel.user.UserRepository;
-import com.g02.padel.user.dto.ClientResponse;
 import com.g02.padel.user.dto.CreateClientRequest;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.Optional;
 
 /**
  * UC (owner): add a client to a club, creating their account (always a CLIENT, active) on their behalf. If the email
- * already belongs to a client, that client joins the club with their account unchanged.
+ * already belongs to a client, that client joins the club with their account unchanged ({@code created} is false).
  */
 @Service
 public class CreateClientUseCase {
@@ -36,15 +36,17 @@ public class CreateClientUseCase {
     }
 
     @Transactional
-    public ClientResponse execute(Long clubId, CreateClientRequest request) {
+    public CreateClientResult execute(Long clubId, CreateClientRequest request) {
         String email = Emails.normalize(request.email());
-        User client = userRepository.findByEmail(email)
+        Optional<User> existing = userRepository.findByEmail(email);
+        boolean created = existing.isEmpty();
+        User client = existing
                 .map(CreateClientUseCase::requireClient)
                 .orElseGet(() -> newClient(email, request));
         if (!membershipRepository.existsByUserIdAndClubId(client.getId(), clubId)) {
             membershipRepository.save(ClubMembership.of(client, clubRepository.getReferenceById(clubId)));
         }
-        return UserMapper.toClientResponse(client);
+        return new CreateClientResult(UserMapper.toClientResponse(client), created);
     }
 
     private static User requireClient(User existing) {

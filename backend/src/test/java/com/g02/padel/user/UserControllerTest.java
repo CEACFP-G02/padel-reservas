@@ -21,6 +21,7 @@ import com.g02.padel.shared.exception.NotFoundException;
 import com.g02.padel.user.dto.ClientResponse;
 import com.g02.padel.user.dto.CreateClientRequest;
 import com.g02.padel.user.dto.UpdateClientRequest;
+import com.g02.padel.user.usecase.CreateClientResult;
 import com.g02.padel.user.usecase.CreateClientUseCase;
 import com.g02.padel.user.usecase.DeleteClientUseCase;
 import com.g02.padel.user.usecase.GetClientUseCase;
@@ -129,13 +130,28 @@ class UserControllerTest {
     @Test
     void ownerCreatesAClient() throws Exception {
         when(createClient.execute(CLUB, new CreateClientRequest("Ana López", "ana@padel.test", "s3cret-pass", "600000000")))
-                .thenReturn(ANA);
+                .thenReturn(new CreateClientResult(ANA, true));
 
         mvc.perform(post("/api/v1/users").contentType(MediaType.APPLICATION_JSON).content(CREATE_BODY))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(42))
                 .andExpect(jsonPath("$.password").doesNotExist())
                 .andExpect(jsonPath("$.role").doesNotExist());
+    }
+
+    @Test
+    void addingAnExistingAccountToTheClubAnswers200WithTheSameBody() throws Exception {
+        when(createClient.execute(CLUB, new CreateClientRequest("Ana López", "ana@padel.test", "s3cret-pass", "600000000")))
+                .thenReturn(new CreateClientResult(ANA, false));
+
+        mvc.perform(post("/api/v1/users").contentType(MediaType.APPLICATION_JSON).content(CREATE_BODY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(42))
+                .andExpect(jsonPath("$.name").value("Ana López"))
+                .andExpect(jsonPath("$.email").value("ana@padel.test"))
+                .andExpect(jsonPath("$.phone").value("600000000"))
+                .andExpect(jsonPath("$.active").value(true))
+                .andExpect(jsonPath("$.password").doesNotExist());
     }
 
     @Test

@@ -19,8 +19,8 @@ Rules (details in `docs/api.md`):
 - Only `CLIENT` accounts are managed here; an owner or a client of other clubs is `404`, like an unknown id
   (`ClientLookup`).
 - Emails are normalized (trimmed, lower-case, `auth.usecase.Emails`) and unique → `409`.
-- Create adds a client to the active club. If the email already belongs to a client, they join with their account
-  unchanged; `409` only for an owner's email.
+- Create adds a client to the active club: `201` for a new account. If the email already belongs to a client, they
+  join with their account unchanged and the answer is `200`; `409` only for an owner's email.
 - Update is account-wide: name, email, phone and active are shared by all the client's clubs.
 - Delete: upcoming bookings in the club → `409`; a member of other clubs only leaves this one; in their last club, a
   client with history (bookings, cards or credit transactions) is deactivated (`active=false`) and stays a member,
