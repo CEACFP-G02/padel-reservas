@@ -19,6 +19,7 @@ describe('navItems', () => {
       'Bloqueos',
       'Reservas',
       'Packs de crédito',
+      'Clubes',
     ]);
   });
 
@@ -30,6 +31,11 @@ describe('navItems', () => {
     expect(active('/credit-packs')).toEqual(['Packs de crédito']);
     expect(active('/blocks')).toEqual(['Bloqueos']);
     expect(active('/schedules')).toEqual(['Horarios']);
+    expect(active('/clubs')).toEqual(['Clubes']);
+  });
+
+  it('links Clubes to the club management page', () => {
+    expect(linkOf('/dashboard', 'Clubes')).toBe('/clubs');
   });
 
   it('highlights Pistas on the court list and a court detail only', () => {

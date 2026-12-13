@@ -4,7 +4,9 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
 import { Role, User } from '../../shared/models';
+import { clubFixture } from '../../testing/fixtures';
 import { API } from '../../testing/http';
+import { ActiveClubStore } from '../club/active-club.store';
 import { AuthFacade, ProfileError } from './auth.facade';
 import { readTokens, writeTokens } from './token-storage';
 
@@ -176,6 +178,18 @@ describe('AuthFacade', () => {
     expect(auth.role()).toBeNull();
     expect(readTokens()).toBeNull();
     expect(router.navigate).toHaveBeenCalledWith(['/login']);
+  });
+
+  it('logout also forgets the clubs and the active club', () => {
+    writeTokens({ accessToken: OWNER_TOKEN, refreshToken: 'r' });
+    const auth = create();
+    const clubs = TestBed.inject(ActiveClubStore);
+    clubs.setClubs([clubFixture()]);
+
+    auth.logout();
+
+    expect(clubs.clubs()).toEqual([]);
+    expect(clubs.activeClubId()).toBeNull();
   });
 
   describe('updateProfile', () => {

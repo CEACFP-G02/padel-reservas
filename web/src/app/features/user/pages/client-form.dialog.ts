@@ -13,7 +13,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 
 import { Client, CreateClientRequest, UpdateClientRequest } from '../../../shared/models';
-import { ClientError, ClientField, UserFacade } from '../user.facade';
+import { ClientError, ClientField, CreatedClient, UserFacade } from '../user.facade';
 
 function notBlank(control: AbstractControl<string>): ValidationErrors | null {
   return control.value.trim() ? null : { required: true };
@@ -25,9 +25,13 @@ function email(control: AbstractControl<string>): ValidationErrors | null {
   return value ? Validators.email({ value } as AbstractControl) : null;
 }
 
+/** What the modal closes with: the saved client, and whether a create matched an existing account. */
+export type ClientFormResult = CreatedClient;
+
 /**
  * Create (data = null) or edit (data = client) modal. It saves through the facade and closes with the saved
- * client; it stays open on errors, showing 400/409 on their fields. Closes empty on cancel.
+ * client ({@link ClientFormResult}); it stays open on errors, showing 400/409 on their fields. Closes empty on
+ * cancel.
  */
 @Component({
   selector: 'app-client-form-dialog',
@@ -126,7 +130,7 @@ function email(control: AbstractControl<string>): ValidationErrors | null {
 export class ClientFormDialog {
   private readonly facade = inject(UserFacade);
   private readonly pendingTasks = inject(PendingTasks);
-  protected readonly dialogRef = inject(MatDialogRef<ClientFormDialog, Client>);
+  protected readonly dialogRef = inject(MatDialogRef<ClientFormDialog, ClientFormResult>);
   protected readonly client = inject<Client | null>(MAT_DIALOG_DATA, { optional: true });
 
   protected readonly saving = signal(false);
@@ -159,8 +163,11 @@ export class ClientFormDialog {
     this.failure.set(null);
     const done = this.pendingTasks.add();
     try {
-      const saved = this.client
-        ? await this.facade.updateClient(this.client.id, changes!)
+      const saved: ClientFormResult = this.client
+        ? {
+            client: await this.facade.updateClient(this.client.id, changes!),
+            existingAccount: false,
+          }
         : await this.facade.createClient(this.createRequest());
       this.dialogRef.close(saved);
     } catch (error) {

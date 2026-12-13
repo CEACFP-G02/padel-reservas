@@ -56,5 +56,6 @@ export function navItems(url: string): NavItem[] {
       link: '/credit-packs',
       active: within('/credit-packs'),
     },
+    { label: 'Clubes', icon: 'apartment', link: '/clubs', active: within('/clubs') },
   ];
 }

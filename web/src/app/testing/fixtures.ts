@@ -1,4 +1,4 @@
-import { Booking, BookingStatus, Client, Court, CourtType } from '../shared/models';
+import { Booking, BookingStatus, Client, Club, Court, CourtType } from '../shared/models';
 
 export const bookingFixture: Booking = {
   id: 5001,
@@ -30,3 +30,8 @@ export const courtFixture: Court = {
   indoor: true,
   active: true,
 };
+
+/** A club as the owner sees it (`GET /clubs`); active unless overridden. */
+export function clubFixture(overrides: Partial<Club> = {}): Club {
+  return { id: 1, name: 'Barcelona', active: true, ...overrides };
+}

@@ -33,6 +33,10 @@ export const routes: Routes = [
         path: 'credit-packs',
         loadChildren: () => import('./features/credit-pack/credit-pack.routes'),
       },
+      {
+        path: 'clubs',
+        loadComponent: () => import('./features/club/pages/club-list.page').then((m) => m.ClubListPage),
+      },
     ],
   },
   { path: '**', redirectTo: '' },

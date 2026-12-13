@@ -10,6 +10,7 @@ import { provideRouter, withComponentInputBinding, withRouterConfig } from '@ang
 import { routes } from './app.routes';
 import { provideCurrentUserOnStartup } from './core/auth/current-user-on-startup';
 import { jwtInterceptor } from './core/auth/jwt.interceptor';
+import { clubInterceptor } from './core/club/club.interceptor';
 import { provideSpanishLocale } from './core/locale/spanish-locale';
 
 export const appConfig: ApplicationConfig = {
@@ -22,7 +23,8 @@ export const appConfig: ApplicationConfig = {
       withComponentInputBinding(),
       withRouterConfig({ paramsInheritanceStrategy: 'always' }),
     ),
-    provideHttpClient(withInterceptors([jwtInterceptor])),
+    // The club header goes after the token, so a request retried after a refresh keeps it.
+    provideHttpClient(withInterceptors([jwtInterceptor, clubInterceptor])),
     provideNativeDateAdapter(),
     provideSpanishLocale(),
     provideCurrentUserOnStartup(),

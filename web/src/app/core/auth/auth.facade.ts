@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import { ApiError, LoginRequest, Role, UpdateProfileRequest, User } from '../../shared/models';
+import { ActiveClubStore } from '../club/active-club.store';
 import { AuthApi } from './auth.api';
 import { NAME_ERROR, PHONE_ERROR } from './profile-rules';
 import { StoredTokens, decodeJwtPayload, readTokens, writeTokens } from './token-storage';
@@ -52,6 +53,7 @@ function profileErrorOf(error: unknown): ProfileError {
 export class AuthFacade {
   private readonly api = inject(AuthApi);
   private readonly router = inject(Router);
+  private readonly clubs = inject(ActiveClubStore);
 
   private readonly tokens = signal<StoredTokens | null>(readTokens());
   private readonly _currentUser = signal<User | null>(null);
@@ -126,6 +128,7 @@ export class AuthFacade {
   logout(): void {
     this.setTokens(null);
     this._currentUser.set(null);
+    this.clubs.clear();
     void this.router.navigate(['/login']);
   }
 

@@ -5,6 +5,7 @@ import { DashboardSummary, OccupancyItem } from '../../shared/models';
 import { LineChartData } from '../../shared/ui/line-chart/line-chart';
 import { StatsApi } from '../stats/stats.api';
 import { lastMonthsRange, monthLabel, monthRange, todayIso } from '../stats/stats-dates.utils';
+import { whenClubSwitches } from '../../core/club/club-switch';
 import { DashboardApi } from './dashboard.api';
 
 /** A month of the history and its occupancy (whole percent). */
@@ -51,6 +52,17 @@ export class DashboardFacade {
   readonly courtFilter = this._courtFilter.asReadonly();
   readonly loadingCharts = this._loadingCharts.asReadonly();
   readonly chartError = this._chartError.asReadonly();
+
+  constructor() {
+    whenClubSwitches(() => this.onClubSwitch());
+  }
+
+  /** Forgets the court filter and the charts of the previous club. */
+  onClubSwitch(): void {
+    this._courtFilter.set(null);
+    this._monthItems.set(null);
+    this._historyItems.set(null);
+  }
 
   /** One point per day of the current month (percent); days after today are null gaps. */
   readonly monthSeries = computed<LineChartData | null>(() => {

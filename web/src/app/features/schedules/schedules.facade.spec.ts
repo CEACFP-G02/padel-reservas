@@ -1,6 +1,8 @@
 import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 
+import { ActiveClubStore } from '../../core/club/active-club.store';
+
 import { Court, CourtType, Schedule } from '../../shared/models';
 import { API, pageOf, setUpHttp } from '../../testing/http';
 import { ScheduleError } from '../schedule/schedule.facade';
@@ -35,6 +37,14 @@ describe('SchedulesFacade', () => {
   });
 
   afterEach(() => http.verify());
+
+  /** Makes another club the active one and runs the effects. */
+  function switchClub(): void {
+    const store = TestBed.inject(ActiveClubStore);
+    store.select((store.activeClubId() ?? 0) + 1);
+    TestBed.tick();
+    localStorage.clear();
+  }
 
   async function errorOf(promise: Promise<unknown>): Promise<ScheduleError> {
     try {
@@ -376,5 +386,14 @@ describe('SchedulesFacade', () => {
       await expect(facade.applyCourtToAll(2)).rejects.toThrow('Esta pista no tiene horario');
       http.expectNone((r) => r.method === 'PUT');
     });
+  });
+
+  it('forgets the weekly template of the previous club when the active club changes', () => {
+    facade.setTemplate(template);
+
+    switchClub();
+
+    expect(facade.template()).toBeNull();
+    expect(facade.canApplyTemplate()).toBe(false);
   });
 });

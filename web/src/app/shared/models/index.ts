@@ -1,5 +1,6 @@
 export * from './auth.model';
 export * from './booking.model';
+export * from './club.model';
 export * from './common';
 export * from './court-block.model';
 export * from './court.model';

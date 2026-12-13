@@ -1,6 +1,8 @@
 import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 
+import { ActiveClubStore } from '../../core/club/active-club.store';
+
 import { Booking, BookingStatus } from '../../shared/models';
 import { bookingFixture, clientFixture, courtFixture } from '../../testing/fixtures';
 import { API, pageOf, setUpHttp } from '../../testing/http';
@@ -23,6 +25,14 @@ describe('BookingFacade', () => {
   });
 
   afterEach(() => http.verify());
+
+  /** Makes another club the active one and runs the effects. */
+  function switchClub(): void {
+    const store = TestBed.inject(ActiveClubStore);
+    store.select((store.activeClubId() ?? 0) + 1);
+    TestBed.tick();
+    localStorage.clear();
+  }
 
   async function errorOf(promise: Promise<unknown>): Promise<BookingError> {
     try {
@@ -446,5 +456,21 @@ describe('BookingFacade', () => {
         'No se pudieron cargar los turnos de la pista.',
       );
     });
+  });
+
+  it('forgets the selected booking, client and court of the previous club when the active club changes', async () => {
+    const loading = facade.getBooking(5001);
+    http.expectOne(`${url}/5001`).flush(bookingFixture);
+    await new Promise((resolve) => setTimeout(resolve));
+    http.expectOne(`${API}/users/42`).flush(clientFixture);
+    http.expectOne(`${API}/courts/3`).flush(courtFixture);
+    await loading;
+    expect(facade.selectedCourt()).toEqual(courtFixture);
+
+    switchClub();
+
+    expect(facade.selected()).toBeNull();
+    expect(facade.selectedClient()).toBeNull();
+    expect(facade.selectedCourt()).toBeNull();
   });
 });

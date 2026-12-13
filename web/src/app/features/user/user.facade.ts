@@ -12,6 +12,7 @@ import {
   PageRequest,
   UpdateClientRequest,
 } from '../../shared/models';
+import { whenClubSwitches } from '../../core/club/club-switch';
 import { UserApi } from './user.api';
 
 export type ClientField = 'name' | 'email' | 'password' | 'phone';
@@ -27,6 +28,32 @@ export class ClientError extends Error {
 }
 
 const DUPLICATE_EMAIL = 'Ya existe un usuario con ese email.';
+const UPCOMING_BOOKINGS =
+  'Tiene reservas pendientes en este club: cancélalas antes de darle de baja.';
+
+/** The write that failed: a 409 means a different thing for each. */
+export type ClientOperation = 'create' | 'update' | 'delete';
+
+/**
+ * What `POST /users` answered. An email that already had an account adds that account to the club unchanged,
+ * still with `201`: `existingAccount` is our inference from what came back (see {@link isExistingAccount}).
+ */
+export interface CreatedClient {
+  client: Client;
+  existingAccount: boolean;
+}
+
+/**
+ * The backend ignores the name, phone and password sent for an email it already knows, so an answer whose name
+ * or phone is not what was sent (both trimmed, a blank phone as none), or an inactive one, is an existing
+ * account. One whose data happens to match is indistinguishable, and harmless.
+ */
+export function isExistingAccount(request: CreateClientRequest, client: Client): boolean {
+  const sentPhone = request.phone?.trim() || null;
+  return (
+    !client.active || client.name !== request.name.trim() || (client.phone ?? null) !== sentPhone
+  );
+}
 /** `/users/{id}` and `/users/{id}/bookings` answer 404 for an unknown id or a non-client. */
 const NOT_A_CLIENT = 'Ese cliente no existe.';
 
@@ -40,10 +67,12 @@ const FIELD_MESSAGES: Record<ClientField, string> = {
 };
 
 /** Maps the documented errors (docs/api.md#users--clients--apiv1users) to Spanish. */
-function clientErrorOf(error: unknown): ClientError {
+function clientErrorOf(error: unknown, operation: ClientOperation): ClientError {
   const status = error instanceof HttpErrorResponse ? error.status : undefined;
   if (status === 409) {
-    return new ClientError('Revisa los datos del cliente.', { email: DUPLICATE_EMAIL });
+    return operation === 'delete'
+      ? new ClientError(UPCOMING_BOOKINGS)
+      : new ClientError(DUPLICATE_EMAIL, { email: DUPLICATE_EMAIL });
   }
   if (status === 404) {
     return new ClientError('El cliente ya no existe.');
@@ -90,6 +119,17 @@ export class UserFacade {
   readonly loading = this._loading.asReadonly();
   readonly error = this._error.asReadonly();
 
+  constructor() {
+    whenClubSwitches(() => this.onClubSwitch());
+  }
+
+  /** Forgets the client shown in detail and their bookings, of the previous club. */
+  onClubSwitch(): void {
+    this._selected.set(null);
+    this._clientBookings.set([]);
+    this._clientBookingsPage.set(null);
+  }
+
   /** UC: List clients (search + pagination), active and inactive. */
   async listClients(query: ClientQuery = {}): Promise<void> {
     this._filters.set(query);
@@ -124,16 +164,23 @@ export class UserFacade {
     }
   }
 
-  /** UC: Create client. Rejects with a {@link ClientError}. */
-  async createClient(request: CreateClientRequest): Promise<Client> {
-    const client = await this.write(this.api.create(request));
-    this._clients.update((clients) => [...clients, client]);
-    return client;
+  /**
+   * UC: Create client, or add the existing account of that email to the club (it comes back unchanged and is
+   * never listed twice). Rejects with a {@link ClientError}.
+   */
+  async createClient(request: CreateClientRequest): Promise<CreatedClient> {
+    const client = await this.write(this.api.create(request), 'create');
+    this._clients.update((clients) =>
+      clients.some((c) => c.id === client.id)
+        ? clients.map((c) => (c.id === client.id ? client : c))
+        : [...clients, client],
+    );
+    return { client, existingAccount: isExistingAccount(request, client) };
   }
 
   /** UC: Update client (PATCH: only the changed fields). Rejects with a {@link ClientError}. */
   async updateClient(id: number, request: UpdateClientRequest): Promise<Client> {
-    const client = await this.write(this.api.update(id, request));
+    const client = await this.write(this.api.update(id, request), 'update');
     this._clients.update((clients) => clients.map((c) => (c.id === id ? client : c)));
     if (this._selected()?.id === id) {
       this._selected.set(client);
@@ -146,7 +193,7 @@ export class UserFacade {
    * refreshes the list afterwards. Rejects with a {@link ClientError}.
    */
   async deleteClient(id: number): Promise<void> {
-    await this.write(this.api.delete(id));
+    await this.write(this.api.delete(id), 'delete');
   }
 
   /** UC: List a client's bookings. */
@@ -168,11 +215,11 @@ export class UserFacade {
     }
   }
 
-  private async write<T>(request: Observable<T>): Promise<T> {
+  private async write<T>(request: Observable<T>, operation: ClientOperation): Promise<T> {
     try {
       return await firstValueFrom(request);
     } catch (error) {
-      throw clientErrorOf(error);
+      throw clientErrorOf(error, operation);
     }
   }
 }

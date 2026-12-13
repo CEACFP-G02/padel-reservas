@@ -5,6 +5,7 @@ import { catchError, firstValueFrom, forkJoin, map, of, throwError } from 'rxjs'
 import { Court, DayOfWeek, Schedule } from '../../shared/models';
 import { DAYS } from '../schedule/schedule-labels';
 import { ScheduleError, scheduleErrorOf } from '../schedule/schedule.facade';
+import { whenClubSwitches } from '../../core/club/club-switch';
 import { DayRange, copyDay, rangesOf, replaceDay } from './schedule-matrix.utils';
 import { SchedulesApi } from './schedules.api';
 
@@ -45,6 +46,15 @@ export class SchedulesFacade {
   readonly loading = this._loading.asReadonly();
   readonly error = this._error.asReadonly();
   readonly canApplyTemplate = computed(() => this._template() !== null);
+
+  constructor() {
+    whenClubSwitches(() => this.onClubSwitch());
+  }
+
+  /** Forgets the weekly template, made for the courts of the previous club. */
+  onClubSwitch(): void {
+    this._template.set(null);
+  }
 
   readonly weekMatrix = computed<MatrixRow[]>(() =>
     this._courts().map((court) => {

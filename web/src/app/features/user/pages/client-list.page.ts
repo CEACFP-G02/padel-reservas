@@ -14,7 +14,7 @@ import { RouterLink } from '@angular/router';
 import { Client } from '../../../shared/models';
 import { ConfirmDialog, ConfirmDialogData } from '../../../shared/ui/confirm-dialog/confirm.dialog';
 import { ClientError, UserFacade } from '../user.facade';
-import { ClientFormDialog } from './client-form.dialog';
+import { ClientFormDialog, ClientFormResult } from './client-form.dialog';
 
 const SNACK_DURATION = { duration: 4000 };
 
@@ -154,17 +154,26 @@ export class ClientListPage {
   }
 
   protected openCreate(): void {
-    this.openForm(null, (saved) => `Cliente «${saved.name}» creado.`);
+    this.openForm(null, ({ client, existingAccount }) => {
+      if (!existingAccount) {
+        return `Cliente «${client.name}» creado.`;
+      }
+      const added =
+        'Ya existía una cuenta con ese email: se ha añadido a este club sin cambiar sus datos.';
+      return client.active
+        ? added
+        : `${added} La cuenta está desactivada: actívala para que pueda iniciar sesión.`;
+    });
   }
 
   protected openEdit(client: Client): void {
-    this.openForm(client, (saved) => `Cliente «${saved.name}» actualizado.`);
+    this.openForm(client, ({ client: saved }) => `Cliente «${saved.name}» actualizado.`);
   }
 
   protected deactivate(client: Client): void {
     const data: ConfirmDialogData = {
       title: 'Dar de baja al cliente',
-      message: `«${client.name}» no podrá volver a iniciar sesión. Si tiene reservas, la cuenta se desactiva y se conservan; si no tiene ninguna, se elimina.`,
+      message: `«${client.name}» dejará de ser cliente de este club. Si es su último club, no podrá volver a iniciar sesión: la cuenta se desactiva si tiene historial y se elimina si no.`,
       confirmLabel: 'Dar de baja',
     };
     this.dialog
@@ -186,9 +195,9 @@ export class ClientListPage {
       });
   }
 
-  private openForm(client: Client | null, success: (saved: Client) => string): void {
+  private openForm(client: Client | null, success: (saved: ClientFormResult) => string): void {
     this.dialog
-      .open<ClientFormDialog, Client | null, Client>(ClientFormDialog, { data: client })
+      .open<ClientFormDialog, Client | null, ClientFormResult>(ClientFormDialog, { data: client })
       .afterClosed()
       .subscribe((saved) => {
         if (saved) {

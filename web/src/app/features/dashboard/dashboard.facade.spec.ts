@@ -1,6 +1,8 @@
 import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 
+import { ActiveClubStore } from '../../core/club/active-club.store';
+
 import { DashboardSummary, OccupancyItem } from '../../shared/models';
 import { API, setUpHttp } from '../../testing/http';
 import { DashboardFacade } from './dashboard.facade';
@@ -25,6 +27,14 @@ describe('DashboardFacade', () => {
   });
 
   afterEach(() => http.verify());
+
+  /** Makes another club the active one and runs the effects. */
+  function switchClub(): void {
+    const store = TestBed.inject(ActiveClubStore);
+    store.select((store.activeClubId() ?? 0) + 1);
+    TestBed.tick();
+    localStorage.clear();
+  }
 
   it('starts with empty state', () => {
     expect(facade.summary()).toBeNull();
@@ -210,6 +220,17 @@ describe('DashboardFacade', () => {
       expect(facade.historySeries()).toBeNull();
       expect(facade.monthAverage()).toBeNull();
       expect(facade.loadingCharts()).toBe(false);
+    });
+
+    it('forgets the court filter and the charts of the previous club when the active club changes', async () => {
+      await loaded(3);
+      expect(facade.monthSeries()).not.toBeNull();
+
+      switchClub();
+
+      expect(facade.courtFilter()).toBeNull();
+      expect(facade.monthSeries()).toBeNull();
+      expect(facade.historySeries()).toBeNull();
     });
   });
 });

@@ -16,6 +16,7 @@ import {
 } from '../../shared/models';
 import { CourtApi } from '../court/court.api';
 import { UserApi } from '../user/user.api';
+import { whenClubSwitches } from '../../core/club/club-switch';
 import { formatEur } from './booking-labels';
 import { BookingApi } from './booking.api';
 
@@ -143,6 +144,17 @@ export class BookingFacade {
   readonly selectedCourt = this._selectedCourt.asReadonly();
   readonly detailLoading = this._detailLoading.asReadonly();
   readonly detailError = this._detailError.asReadonly();
+
+  constructor() {
+    whenClubSwitches(() => this.onClubSwitch());
+  }
+
+  /** Forgets the booking shown in detail, with its client and court, of the previous club. */
+  onClubSwitch(): void {
+    this._selected.set(null);
+    this._selectedClient.set(null);
+    this._selectedCourt.set(null);
+  }
 
   /** UC: List bookings (date, court, client, status filters + pagination). */
   async listBookings(filters: BookingFilters = {}): Promise<void> {
