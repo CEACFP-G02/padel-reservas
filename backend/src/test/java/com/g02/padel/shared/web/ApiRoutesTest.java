@@ -78,7 +78,7 @@ class ApiRoutesTest {
     @Test
     void cancelsBookingWithDelete() throws Exception {
         mvc.perform(delete("/api/v1/bookings/7")).andExpect(status().isOk());
-        verify(cancelBooking).execute(7L, "owner@padel.test");
+        verify(cancelBooking).execute(CLUB, 7L, "owner@padel.test");
     }
 
     @Test
@@ -87,7 +87,7 @@ class ApiRoutesTest {
                         { "date": "2999-06-08", "slots": [ { "start": "07:00", "end": "08:00" } ] }
                         """))
                 .andExpect(status().isOk());
-        verify(rescheduleBooking).execute(eq(7L), eq("owner@padel.test"), any());
+        verify(rescheduleBooking).execute(eq(CLUB), eq(7L), eq("owner@padel.test"), any());
     }
 
     @Test
@@ -121,7 +121,7 @@ class ApiRoutesTest {
                         { "phone": "600000000" }
                         """))
                 .andExpect(status().isOk());
-        verify(updateClient).execute(eq(42L), any());
+        verify(updateClient).execute(eq(CLUB), eq(42L), any());
 
         mvc.perform(put("/api/v1/users/42").contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isMethodNotAllowed());
@@ -137,7 +137,7 @@ class ApiRoutesTest {
 
     @Test
     void listsAClientsBookingsPaginated() throws Exception {
-        when(listClientBookings.execute(42L, PageRequest.of(1, 5))).thenReturn(Page.empty(PageRequest.of(1, 5)));
+        when(listClientBookings.execute(CLUB, 42L, PageRequest.of(1, 5))).thenReturn(Page.empty(PageRequest.of(1, 5)));
 
         mvc.perform(get("/api/v1/users/42/bookings").param("page", "1").param("size", "5"))
                 .andExpect(status().isOk())

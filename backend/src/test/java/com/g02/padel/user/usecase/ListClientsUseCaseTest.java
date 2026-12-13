@@ -4,6 +4,7 @@ import static com.g02.padel.user.usecase.UserFixtures.client;
 import static com.g02.padel.user.usecase.UserFixtures.user;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.g02.padel.club.Club;
 import com.g02.padel.club.ClubMembership;
 import com.g02.padel.club.ClubMembershipRepository;
 import com.g02.padel.club.ClubRepository;
@@ -62,13 +63,29 @@ class ListClientsUseCaseTest {
 
     @Test
     void listsActiveAndInactiveClientsButNeverOwners() {
-        assertThat(listClients.execute(tag, BY_NAME).map(ClientResponse::name))
+        assertThat(listClients.execute(clubs.defaultClub().getId(), tag, BY_NAME).map(ClientResponse::name))
+                .containsExactly("Ana López", "Bruno Gil", "Carla Ruiz");
+    }
+
+    @Test
+    void listsOnlyTheMembersOfTheClubAndAMemberOfSeveralOnce() {
+        Club other = new Club();
+        other.setName("Club " + tag);
+        other = clubs.save(other);
+        User ana = userRepository.findByEmail("ana." + tag + "@padel.test").orElseThrow();
+        memberships.save(ClubMembership.of(ana, other));
+        User dora = userRepository.save(client(null, "Dora Sanz", "dora." + tag + "@padel.test", null, true));
+        memberships.save(ClubMembership.of(dora, other));
+
+        assertThat(listClients.execute(other.getId(), tag, BY_NAME).map(ClientResponse::name))
+                .containsExactly("Ana López", "Dora Sanz");
+        assertThat(listClients.execute(clubs.defaultClub().getId(), tag, BY_NAME).map(ClientResponse::name))
                 .containsExactly("Ana López", "Bruno Gil", "Carla Ruiz");
     }
 
     @Test
     void mapsTheClientFields() {
-        var bruno = listClients.execute("bruno." + tag, BY_NAME).getContent();
+        var bruno = listClients.execute(clubs.defaultClub().getId(), "bruno." + tag, BY_NAME).getContent();
 
         assertThat(bruno).singleElement().satisfies(client -> {
             assertThat(client.id()).isNotNull();
@@ -80,26 +97,26 @@ class ListClientsUseCaseTest {
 
     @Test
     void searchesByNameIgnoringCase() {
-        assertThat(listClients.execute("LÓPEZ", BY_NAME).map(ClientResponse::email))
+        assertThat(listClients.execute(clubs.defaultClub().getId(), "LÓPEZ", BY_NAME).map(ClientResponse::email))
                 .contains("ana." + tag + "@padel.test")
                 .noneMatch(email -> email.startsWith("carla." + tag));
     }
 
     @Test
     void searchesByEmail() {
-        assertThat(listClients.execute("carla." + tag.toUpperCase(), BY_NAME).map(ClientResponse::name))
+        assertThat(listClients.execute(clubs.defaultClub().getId(), "carla." + tag.toUpperCase(), BY_NAME).map(ClientResponse::name))
                 .containsExactly("Carla Ruiz");
     }
 
     @Test
     void searchesByPhone() {
-        assertThat(listClients.execute("1222", BY_NAME).map(ClientResponse::email))
+        assertThat(listClients.execute(clubs.defaultClub().getId(), "1222", BY_NAME).map(ClientResponse::email))
                 .contains("carla." + tag + "@padel.test");
     }
 
     @Test
     void aBlankSearchListsEveryClient() {
-        var all = listClients.execute("  ", PageRequest.of(0, 1000, Sort.by("name"))).map(ClientResponse::email);
+        var all = listClients.execute(clubs.defaultClub().getId(), "  ", PageRequest.of(0, 1000, Sort.by("name"))).map(ClientResponse::email);
 
         assertThat(all).contains("ana." + tag + "@padel.test", "bruno." + tag + "@padel.test")
                 .doesNotContain("owner." + tag + "@padel.test");
@@ -107,7 +124,7 @@ class ListClientsUseCaseTest {
 
     @Test
     void pagesTheResult() {
-        var page = listClients.execute(tag, PageRequest.of(1, 2, Sort.by("name")));
+        var page = listClients.execute(clubs.defaultClub().getId(), tag, PageRequest.of(1, 2, Sort.by("name")));
 
         assertThat(page.getTotalElements()).isEqualTo(3);
         assertThat(page.getTotalPages()).isEqualTo(2);

@@ -266,7 +266,7 @@ class ClientBookingPaymentIntegrationTest {
                 .andExpect(jsonPath("$.userId").value(payer.getId().intValue()))
                 .andExpect(jsonPath("$.payment").doesNotExist());
 
-        assertThat(transactions.sumCreditsByUserId(payer.getId())).isEqualTo(2);
+        assertThat(transactions.sumCreditsByUserIdAndClubId(payer.getId(), clubs.defaultClub().getId())).isEqualTo(2);
         verify(gateway, never()).charge(any(), any());
     }
 

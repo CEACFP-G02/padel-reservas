@@ -15,6 +15,7 @@ its id as an explicit `Long clubId`, always their first parameter.
 - A client may be a member of several clubs (`club_membership`). Owners have no membership: they administer every club.
 - `V9__club` creates **Barcelona**, the default club (`is_default`), with everything that already existed, and
   **Valencia**, empty except for its credit packs.
-- Courts, schedules, availability, blocks, dashboard and stats are scoped to the active club.
-- Not yet: bookings, clients and credit. New clients and credit transactions go to `ClubRepository.defaultClub()`, and
-  the credit pack list shows the default club's packs.
+- Courts, schedules, availability, blocks, bookings, clients, credit, dashboard and stats are scoped to the active club.
+- Credit stays in its club: a purchase takes the club of the pack, a booking's payment and refund that of its court.
+- Saved cards and the account itself (name, email, password, active) are shared by all the client's clubs.
+- A client who signs up (`POST /auth/register`) joins `ClubRepository.defaultClub()`; an owner adds them to other clubs.

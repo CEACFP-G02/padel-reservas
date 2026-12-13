@@ -16,25 +16,17 @@ import com.g02.padel.booking.Booking;
 import com.g02.padel.booking.BookingRepository;
 import com.g02.padel.booking.BookingSlot;
 import com.g02.padel.court.Court;
-import com.g02.padel.court.CourtRepository;
 import com.g02.padel.courtblock.CourtBlock;
 import com.g02.padel.courtblock.CourtBlockRepository;
-import com.g02.padel.schedule.OpeningHours;
-import com.g02.padel.schedule.Schedule;
-import com.g02.padel.schedule.ScheduleRepository;
-import com.g02.padel.shared.enums.CourtType;
 import com.g02.padel.user.User;
 import java.math.BigDecimal;
 import java.time.Clock;
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
-import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /**
@@ -49,10 +41,6 @@ class ClubIsolationIntegrationTest extends ClubIntegrationSupport {
             { "slotMinutes": 90, "price": 1.00, "weekdays": [ { "day": "MONDAY", "open": "10:00", "close": "13:00" } ] }
             """;
 
-    @Autowired
-    private CourtRepository courts;
-    @Autowired
-    private ScheduleRepository schedules;
     @Autowired
     private CourtBlockRepository blocks;
     @Autowired
@@ -73,8 +61,8 @@ class ClubIsolationIntegrationTest extends ClubIntegrationSupport {
         ours = newClub(true);
         theirs = newClub(true);
         User client = newClient(CLIENT, ours);
-        ourCourt = court(ours, "14.00");
-        theirCourt = court(theirs, "20.00");
+        ourCourt = openCourt(ours, "14.00");
+        theirCourt = openCourt(theirs, "20.00");
         for (LocalDate date : new LocalDate[] {today, today.plusDays(1)}) {
             book(ourCourt, client, date, 8);
             book(theirCourt, client, date, 8);
@@ -211,37 +199,8 @@ class ClubIsolationIntegrationTest extends ClubIntegrationSupport {
                 .param("groupBy", "day");
     }
 
-    private ResultActions in(Club club, MockHttpServletRequestBuilder request) throws Exception {
-        return mvc.perform(request.header(HEADER, club.getId()));
-    }
-
-    private static MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder request, String body) {
-        return request.contentType(MediaType.APPLICATION_JSON).content(body);
-    }
-
     private static int id(Court court) {
         return court.getId().intValue();
-    }
-
-    private Court court(Club club, String price) {
-        Court court = new Court();
-        court.setClub(club);
-        court.setName("Pista 1");
-        court.setType(CourtType.GLASS);
-        court = courts.save(court);
-        Schedule schedule = new Schedule();
-        schedule.setCourt(court);
-        schedule.setSlotMinutes(60);
-        schedule.setPrice(new BigDecimal(price));
-        for (DayOfWeek day : DayOfWeek.values()) {
-            OpeningHours hours = new OpeningHours();
-            hours.setDayOfWeek(day);
-            hours.setOpenTime(LocalTime.of(8, 0));
-            hours.setCloseTime(LocalTime.of(12, 0));
-            schedule.addOpeningHours(hours);
-        }
-        schedules.save(schedule);
-        return court;
     }
 
     private void book(Court court, User client, LocalDate date, int hour) {

@@ -31,6 +31,8 @@ class OpenApiConfigTest {
                 .andExpect(jsonPath("$.paths['/api/v1/dashboard/summary'].get.parameters[0].in").value("header"))
                 .andExpect(jsonPath("$.paths['/api/v1/dashboard/summary'].get.parameters[0].required").value(false))
                 .andExpect(jsonPath("$.paths['/api/v1/bookings'].get.parameters[*].name")
+                        .value(hasItem("X-Club-Id")))
+                .andExpect(jsonPath("$.paths['/api/v1/payment-methods/{id}'].delete.parameters[*].name")
                         .value(not(hasItem("X-Club-Id"))));
     }
 }

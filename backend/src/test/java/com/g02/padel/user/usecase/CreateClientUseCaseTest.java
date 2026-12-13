@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-import static com.g02.padel.club.ClubFixtures.barcelona;
+import static com.g02.padel.user.usecase.UserFixtures.client;
+import static com.g02.padel.user.usecase.UserFixtures.user;
 
 import com.g02.padel.club.Club;
 import com.g02.padel.club.ClubMembership;
@@ -25,9 +27,13 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import java.util.Optional;
 
 @ExtendWith(MockitoExtension.class)
 class CreateClientUseCaseTest {
+
+    /** The active club. */
+    private static final Long CLUB = 10L;
 
     @Mock
     private UserRepository userRepository;
@@ -43,7 +49,7 @@ class CreateClientUseCaseTest {
 
     @Test
     void createsAnActiveClientWithAHashedPassword() {
-        when(userRepository.existsByEmail("ana@padel.test")).thenReturn(false);
+        when(userRepository.findByEmail("ana@padel.test")).thenReturn(Optional.empty());
         when(passwordEncoder.encode("s3cret-pass")).thenReturn("$2a$hash");
         when(userRepository.save(any(User.class))).thenAnswer(inv -> {
             User u = inv.getArgument(0);
@@ -51,7 +57,7 @@ class CreateClientUseCaseTest {
             return u;
         });
 
-        var response = createClient.execute(
+        var response = createClient.execute(CLUB, 
                 new CreateClientRequest(" Ana López ", " Ana@Padel.TEST ", "s3cret-pass", "600000000"));
 
         var saved = ArgumentCaptor.forClass(User.class);
@@ -64,38 +70,72 @@ class CreateClientUseCaseTest {
 
     @Test
     void storesABlankPhoneAsNull() {
-        when(userRepository.existsByEmail("ana@padel.test")).thenReturn(false);
+        when(userRepository.findByEmail("ana@padel.test")).thenReturn(Optional.empty());
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        var response = createClient.execute(new CreateClientRequest("Ana López", "ana@padel.test", "s3cret-pass", "  "));
+        var response = createClient.execute(CLUB, new CreateClientRequest("Ana López", "ana@padel.test", "s3cret-pass", "  "));
 
         assertThat(response.phone()).isNull();
     }
 
     @Test
-    void theClientJoinsTheDefaultClub() {
-        Club barcelona = barcelona();
-        when(clubRepository.defaultClub()).thenReturn(barcelona);
+    void theClientJoinsTheActiveClub() {
+        Club club = new Club();
+        when(clubRepository.getReferenceById(CLUB)).thenReturn(club);
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        createClient.execute(new CreateClientRequest("Ana", "ana@padel.test", "s3cret-pass", null));
+        createClient.execute(CLUB, new CreateClientRequest("Ana", "ana@padel.test", "s3cret-pass", null));
 
         var user = ArgumentCaptor.forClass(User.class);
         verify(userRepository).save(user.capture());
         var membership = ArgumentCaptor.forClass(ClubMembership.class);
         verify(membershipRepository).save(membership.capture());
         assertThat(membership.getValue().getUser()).isSameAs(user.getValue());
-        assertThat(membership.getValue().getClub()).isSameAs(barcelona);
+        assertThat(membership.getValue().getClub()).isSameAs(club);
     }
 
     @Test
-    void rejectsAnEmailAlreadyRegistered() {
-        when(userRepository.existsByEmail("ana@padel.test")).thenReturn(true);
+    void anExistingClientIsAddedToTheClubAndTheirAccountIsLeftUnchanged() {
+        var ana = client(42L, "Ana López", "ana@padel.test", "600000000", false);
+        Club club = new Club();
+        when(userRepository.findByEmail("ana@padel.test")).thenReturn(Optional.of(ana));
+        when(membershipRepository.existsByUserIdAndClubId(42L, CLUB)).thenReturn(false);
+        when(clubRepository.getReferenceById(CLUB)).thenReturn(club);
 
-        assertThatThrownBy(() -> createClient.execute(
-                new CreateClientRequest("Ana López", "ANA@padel.test", "s3cret-pass", null)))
+        var response = createClient.execute(CLUB,
+                new CreateClientRequest("Other name", "ANA@padel.test", "other-pass", "699999999"));
+
+        var membership = ArgumentCaptor.forClass(ClubMembership.class);
+        verify(membershipRepository).save(membership.capture());
+        assertThat(membership.getValue().getUser()).isSameAs(ana);
+        assertThat(membership.getValue().getClub()).isSameAs(club);
+        assertThat(response).isEqualTo(new ClientResponse(42L, "Ana López", "ana@padel.test", "600000000", false));
+        assertThat(ana.getPasswordHash()).isEqualTo("$2a$hash");
+        verify(userRepository, never()).save(any());
+        verifyNoInteractions(passwordEncoder);
+    }
+
+    @Test
+    void aClientWhoIsAlreadyAMemberIsReturnedWithoutASecondMembership() {
+        when(userRepository.findByEmail("ana@padel.test"))
+                .thenReturn(Optional.of(client(42L, "Ana López", "ana@padel.test", null, true)));
+        when(membershipRepository.existsByUserIdAndClubId(42L, CLUB)).thenReturn(true);
+
+        var response = createClient.execute(CLUB, new CreateClientRequest("Ana", "ana@padel.test", "s3cret-pass", null));
+
+        assertThat(response.id()).isEqualTo(42L);
+        verify(membershipRepository, never()).save(any());
+    }
+
+    @Test
+    void rejectsTheEmailOfAnOwner() {
+        when(userRepository.findByEmail("olga@padel.test"))
+                .thenReturn(Optional.of(user(1L, "Olga", "olga@padel.test", null, Role.OWNER, true)));
+
+        assertThatThrownBy(() -> createClient.execute(CLUB,
+                new CreateClientRequest("Olga", "OLGA@padel.test", "s3cret-pass", null)))
                 .isInstanceOf(ConflictException.class)
-                .hasMessage("Email ana@padel.test is already registered");
+                .hasMessage("Email olga@padel.test is already registered");
         verify(userRepository, never()).save(any());
         verify(membershipRepository, never()).save(any());
     }

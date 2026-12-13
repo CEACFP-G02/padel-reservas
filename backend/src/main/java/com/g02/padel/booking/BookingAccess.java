@@ -33,18 +33,18 @@ public class BookingAccess {
         }
     }
 
-    /** The booking if the requester may see it: the OWNER any, a CLIENT only their own (else 404, not 403). */
-    public Booking visible(Long id, String requesterEmail) {
-        return find(id, requester(requesterEmail));
+    /** The booking of the club if the requester may see it: the OWNER any, a CLIENT only theirs (else 404, not 403). */
+    public Booking visible(Long clubId, Long id, String requesterEmail) {
+        return find(clubId, id, requester(requesterEmail));
     }
 
     /**
      * The booking if the requester may cancel or reschedule it now: visible, CONFIRMED, and — for a CLIENT —
      * at least {@code minNoticeHours} before it starts (else 409).
      */
-    public Access changeable(Long id, String requesterEmail) {
+    public Access changeable(Long clubId, Long id, String requesterEmail) {
         User requester = requester(requesterEmail);
-        Booking booking = find(id, requester);
+        Booking booking = find(clubId, id, requester);
         booking.requireConfirmed();
         if (requester.getRole() != Role.OWNER
                 && LocalDateTime.now(clock).isAfter(booking.startsAt().minusHours(minNoticeHours))) {
@@ -54,8 +54,8 @@ public class BookingAccess {
         return new Access(booking, requester);
     }
 
-    private Booking find(Long id, User requester) {
-        return bookingRepository.findById(id)
+    private Booking find(Long clubId, Long id, User requester) {
+        return bookingRepository.findByIdAndCourtClubId(id, clubId)
                 .filter(b -> requester.getRole() == Role.OWNER || b.getUser().getId().equals(requester.getId()))
                 .orElseThrow(() -> NotFoundException.of("Booking", id));
     }

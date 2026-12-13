@@ -9,6 +9,7 @@ import com.g02.padel.booking.BookingSlot;
 import com.g02.padel.booking.dto.BookingCreatedResponse;
 import com.g02.padel.booking.dto.BookingPaymentResponse;
 import com.g02.padel.booking.dto.CreateBookingRequest;
+import com.g02.padel.club.ClubMembershipRepository;
 import com.g02.padel.court.Court;
 import com.g02.padel.shared.enums.Role;
 import com.g02.padel.shared.exception.NotFoundException;
@@ -19,34 +20,38 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * UC: book one or more consecutive slots of a court. A CLIENT books for themselves and pays credit first, then
- * money ({@link BookingCheckout}); the OWNER books for {@code clientId}, who must be an active client, with no
- * payment. Each slot keeps the schedule price of this moment. All or nothing: any error rolls everything back.
+ * UC: book one or more consecutive slots of a court of a club. A CLIENT books for themselves and pays credit first,
+ * then money ({@link BookingCheckout}); the OWNER books for {@code clientId}, who must be an active client of the
+ * club, with no payment. Each slot keeps the schedule price of this moment. All or nothing: any error rolls
+ * everything back.
  */
 @Service
 public class CreateBookingUseCase {
 
     private final BookingRepository bookingRepository;
     private final UserRepository userRepository;
+    private final ClubMembershipRepository membershipRepository;
     private final BookableSlots bookableSlots;
     private final BookingCheckout bookingCheckout;
 
     public CreateBookingUseCase(BookingRepository bookingRepository, UserRepository userRepository,
-                                BookableSlots bookableSlots, BookingCheckout bookingCheckout) {
+                                ClubMembershipRepository membershipRepository, BookableSlots bookableSlots,
+                                BookingCheckout bookingCheckout) {
         this.bookingRepository = bookingRepository;
         this.userRepository = userRepository;
+        this.membershipRepository = membershipRepository;
         this.bookableSlots = bookableSlots;
         this.bookingCheckout = bookingCheckout;
     }
 
     @Transactional
-    public BookingCreatedResponse execute(String requesterEmail, CreateBookingRequest request) {
+    public BookingCreatedResponse execute(Long clubId, String requesterEmail, CreateBookingRequest request) {
         User requester = userRepository.findByEmail(requesterEmail)
                 .orElseThrow(() -> NotFoundException.of("User", requesterEmail));
         boolean owner = requester.getRole() == Role.OWNER;
-        User client = owner ? clientFor(request.clientId()) : requester;
+        User client = owner ? clientFor(clubId, request.clientId()) : requester;
 
-        Court court = bookableSlots.lockCourt(request.courtId(), owner);
+        Court court = bookableSlots.lockCourt(clubId, request.courtId(), owner);
 
         var booking = new Booking();
         booking.setCourt(court);
@@ -58,18 +63,20 @@ public class CreateBookingUseCase {
         if (owner) {
             return new BookingCreatedResponse(BookingMapper.toResponse(bookingRepository.save(booking)), null);
         }
-        BookingCheckout.Plan plan = bookingCheckout.plan(client, slots, request.paymentMethodId());
+        BookingCheckout.Plan plan = bookingCheckout.plan(client, slots, request.paymentMethodId(),
+                court.getClub().getId());
         Booking saved = bookingRepository.save(booking);
         BookingPaymentResponse payment = bookingCheckout.settle(plan, saved);
         return new BookingCreatedResponse(BookingMapper.toResponse(saved), payment);
     }
 
-    private User clientFor(Long clientId) {
+    private User clientFor(Long clubId, Long clientId) {
         if (clientId == null) {
             throw new IllegalArgumentException("clientId is required when the owner books");
         }
         User client = userRepository.findById(clientId)
                 .filter(u -> u.getRole() == Role.CLIENT)
+                .filter(u -> membershipRepository.existsByUserIdAndClubId(clientId, clubId))
                 .orElseThrow(() -> NotFoundException.of("Client", clientId));
         if (!client.isActive()) {
             throw new IllegalArgumentException("Client " + clientId + " is inactive");

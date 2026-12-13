@@ -14,15 +14,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-import static com.g02.padel.club.ClubFixtures.barcelona;
 
 import com.g02.padel.booking.Booking;
 import com.g02.padel.booking.BookingAccess;
 import com.g02.padel.booking.BookingRefund;
 import com.g02.padel.booking.BookingRepository;
 import com.g02.padel.booking.dto.BookingResponse;
-import com.g02.padel.club.Club;
-import com.g02.padel.club.ClubRepository;
 import com.g02.padel.credit.CreditTransaction;
 import com.g02.padel.credit.CreditTransactionRepository;
 import com.g02.padel.credit.gateway.PaymentGateway;
@@ -50,16 +47,17 @@ import org.mockito.InOrder;
 /** The booking starts Tuesday 10:00, so the 24-hour notice ends Monday 10:00. */
 class CancelBookingUseCaseTest {
 
+    /** The active club. */
+    private static final Long CLUB = 10L;
+
     private static final String TOO_LATE =
             "Bookings can only be cancelled or changed at least 24 hours before they start";
 
     private final BookingRepository bookings = mock(BookingRepository.class);
     private final UserRepository users = mock(UserRepository.class);
     private final CreditTransactionRepository transactions = mock(CreditTransactionRepository.class);
-    private final ClubRepository clubs = mock(ClubRepository.class);
     private final PaymentGateway gateway = mock(PaymentGateway.class);
 
-    private final Club barcelona = barcelona();
     private final User ana = user(42L, "ana@padel.test", "Ana", Role.CLIENT);
     private final User bob = user(43L, "bob@padel.test", "Bob", Role.CLIENT);
     private final User owner = user(1L, "owner@padel.test", "Owner", Role.OWNER);
@@ -67,18 +65,17 @@ class CancelBookingUseCaseTest {
 
     @BeforeEach
     void setUp() {
-        when(clubs.defaultClub()).thenReturn(barcelona);
         when(users.findByEmail("ana@padel.test")).thenReturn(Optional.of(ana));
         when(users.findByEmail("bob@padel.test")).thenReturn(Optional.of(bob));
         when(users.findByEmail("owner@padel.test")).thenReturn(Optional.of(owner));
-        when(bookings.findById(5001L)).thenReturn(Optional.of(booking));
+        when(bookings.findByIdAndCourtClubId(5001L, CLUB)).thenReturn(Optional.of(booking));
     }
 
     @Test
     void aClientCancelsTheirBookingWellAheadAndItIsKeptAsCancelled() {
         Clock clock = clockAt(MONDAY, "08:00");
 
-        useCaseAt(clock).execute(5001L, "ana@padel.test");
+        useCaseAt(clock).execute(CLUB, 5001L, "ana@padel.test");
 
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.CANCELLED);
         assertThat(booking.getCancelledAt()).isEqualTo(MONDAY.atTime(8, 0));
@@ -86,37 +83,37 @@ class CancelBookingUseCaseTest {
 
     @Test
     void exactlyTheMinimumNoticeIsStillAllowed() {
-        useCaseAt(clockAt(MONDAY, "10:00")).execute(5001L, "ana@padel.test");
+        useCaseAt(clockAt(MONDAY, "10:00")).execute(CLUB, 5001L, "ana@padel.test");
 
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.CANCELLED);
     }
 
     @Test
     void aClientCannotCancelWithinTheMinimumNotice() {
-        assertThatThrownBy(() -> useCaseAt(clockAt(MONDAY, "10:01")).execute(5001L, "ana@padel.test"))
+        assertThatThrownBy(() -> useCaseAt(clockAt(MONDAY, "10:01")).execute(CLUB, 5001L, "ana@padel.test"))
                 .isInstanceOf(ConflictException.class).hasMessage(TOO_LATE);
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
     }
 
     @Test
     void theOwnerMayCancelAtAnyTime() {
-        useCaseAt(clockAt(MONDAY.plusDays(1), "09:59")).execute(5001L, "owner@padel.test");
+        useCaseAt(clockAt(MONDAY.plusDays(1), "09:59")).execute(CLUB, 5001L, "owner@padel.test");
 
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.CANCELLED);
     }
 
     @Test
     void aClientCannotCancelSomeoneElsesBooking() {
-        assertThatThrownBy(() -> useCaseAt(clockAt(MONDAY, "08:00")).execute(5001L, "bob@padel.test"))
+        assertThatThrownBy(() -> useCaseAt(clockAt(MONDAY, "08:00")).execute(CLUB, 5001L, "bob@padel.test"))
                 .isInstanceOf(NotFoundException.class).hasMessage("Booking 5001 not found");
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
     }
 
     @Test
     void aMissingBookingIsNotFound() {
-        when(bookings.findById(9L)).thenReturn(Optional.empty());
+        when(bookings.findByIdAndCourtClubId(9L, CLUB)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> useCaseAt(clockAt(MONDAY, "08:00")).execute(9L, "owner@padel.test"))
+        assertThatThrownBy(() -> useCaseAt(clockAt(MONDAY, "08:00")).execute(CLUB, 9L, "owner@padel.test"))
                 .isInstanceOf(NotFoundException.class).hasMessage("Booking 9 not found");
     }
 
@@ -124,13 +121,13 @@ class CancelBookingUseCaseTest {
     void anAlreadyCancelledBookingIsAConflict() {
         booking.cancel(MONDAY.atTime(7, 0));
 
-        assertThatThrownBy(() -> useCaseAt(clockAt(MONDAY, "08:00")).execute(5001L, "ana@padel.test"))
+        assertThatThrownBy(() -> useCaseAt(clockAt(MONDAY, "08:00")).execute(CLUB, 5001L, "ana@padel.test"))
                 .isInstanceOf(ConflictException.class).hasMessage("Booking 5001 is CANCELLED");
     }
 
     private CancelBookingUseCase useCaseAt(Clock clock) {
         return new CancelBookingUseCase(new BookingAccess(bookings, users, clock, 24),
-                new BookingRefund(transactions, clubs, gateway, clock), clock);
+                new BookingRefund(transactions, gateway, clock), clock);
     }
 
     /** Ana's booking is two slots of 16.00 (32.00); the payment split is set per test. */
@@ -156,13 +153,13 @@ class CancelBookingUseCaseTest {
         void creditsOnlyAreGivenBackWithOneRefundTransaction() {
             paidWith(2, "0.00", null);
 
-            BookingResponse response = useCaseAt(clock).execute(5001L, "ana@padel.test");
+            BookingResponse response = useCaseAt(clock).execute(CLUB, 5001L, "ana@padel.test");
 
             CreditTransaction refund = savedRefund();
             assertThat(refund.getType()).isEqualTo(CreditTransactionType.REFUND);
             assertThat(refund.getCredits()).isEqualTo(2);
             assertThat(refund.getUser()).isSameAs(ana);
-            assertThat(refund.getClub()).isSameAs(barcelona);
+            assertThat(refund.getClub()).isSameAs(booking.getCourt().getClub());
             assertThat(refund.getBookingId()).isEqualTo(5001L);
             assertThat(refund.getCreatedAt()).isEqualTo(refundedAt);
             verifyNoInteractions(gateway);
@@ -178,7 +175,7 @@ class CancelBookingUseCaseTest {
             paidWith(1, "16.00", "ch_mock_1");
             when(gateway.refund("ch_mock_1", new BigDecimal("16.00"))).thenReturn(new RefundResult("re_mock_1"));
 
-            BookingResponse response = useCaseAt(clock).execute(5001L, "ana@padel.test");
+            BookingResponse response = useCaseAt(clock).execute(CLUB, 5001L, "ana@padel.test");
 
             assertThat(savedRefund().getCredits()).isEqualTo(1);
             verify(gateway).refund("ch_mock_1", new BigDecimal("16.00"));
@@ -196,7 +193,7 @@ class CancelBookingUseCaseTest {
             paidWith(0, "32.00", "ch_mock_2");
             when(gateway.refund("ch_mock_2", new BigDecimal("32.00"))).thenReturn(new RefundResult("re_mock_2"));
 
-            BookingResponse response = useCaseAt(clock).execute(5001L, "ana@padel.test");
+            BookingResponse response = useCaseAt(clock).execute(CLUB, 5001L, "ana@padel.test");
 
             verify(transactions, never()).save(any());
             verify(gateway).refund("ch_mock_2", new BigDecimal("32.00"));
@@ -207,7 +204,7 @@ class CancelBookingUseCaseTest {
 
         @Test
         void aBookingThatPaidNothingRefundsNothing() {
-            BookingResponse response = useCaseAt(clock).execute(5001L, "owner@padel.test");
+            BookingResponse response = useCaseAt(clock).execute(CLUB, 5001L, "owner@padel.test");
 
             verify(transactions, never()).save(any());
             verifyNoInteractions(gateway);
@@ -220,7 +217,7 @@ class CancelBookingUseCaseTest {
         void freeSlotsPaidInTheAppRefundNothing() {
             paidWith(0, "0.00", null);
 
-            BookingResponse response = useCaseAt(clock).execute(5001L, "ana@padel.test");
+            BookingResponse response = useCaseAt(clock).execute(CLUB, 5001L, "ana@padel.test");
 
             verify(transactions, never()).save(any());
             verifyNoInteractions(gateway);
@@ -232,7 +229,7 @@ class CancelBookingUseCaseTest {
             paidWith(1, "16.00", "ch_mock_1");
             when(gateway.refund(any(), any())).thenReturn(new RefundResult("re_mock_1"));
 
-            useCaseAt(clock).execute(5001L, "ana@padel.test");
+            useCaseAt(clock).execute(CLUB, 5001L, "ana@padel.test");
 
             InOrder order = inOrder(transactions, gateway);
             order.verify(transactions).save(any());
@@ -245,7 +242,7 @@ class CancelBookingUseCaseTest {
             paidWith(1, "16.00", "ch_mock_1");
             when(gateway.refund(any(), any())).thenThrow(new IllegalStateException("gateway down"));
 
-            assertThatThrownBy(() -> useCaseAt(clock).execute(5001L, "ana@padel.test"))
+            assertThatThrownBy(() -> useCaseAt(clock).execute(CLUB, 5001L, "ana@padel.test"))
                     .isInstanceOf(PaymentGatewayException.class)
                     .hasMessage("Refund failed: the booking was not cancelled");
             assertThat(booking.getRefundReference()).isNull();
@@ -255,7 +252,7 @@ class CancelBookingUseCaseTest {
         void aClientWithinTheMinimumNoticeGetsAConflictAndNoRefund() {
             paidWith(1, "16.00", "ch_mock_1");
 
-            assertThatThrownBy(() -> useCaseAt(clockAt(MONDAY, "10:01")).execute(5001L, "ana@padel.test"))
+            assertThatThrownBy(() -> useCaseAt(clockAt(MONDAY, "10:01")).execute(CLUB, 5001L, "ana@padel.test"))
                     .isInstanceOf(ConflictException.class).hasMessage(TOO_LATE);
             verify(transactions, never()).save(any());
             verifyNoInteractions(gateway);
@@ -267,11 +264,11 @@ class CancelBookingUseCaseTest {
             paidWith(2, "0.00", null);
 
             BookingResponse response = useCaseAt(clockAt(MONDAY.plusDays(1), "09:59"))
-                    .execute(5001L, "owner@padel.test");
+                    .execute(CLUB, 5001L, "owner@padel.test");
 
             CreditTransaction refund = savedRefund();
             assertThat(refund.getUser()).isSameAs(ana);
-            assertThat(refund.getClub()).isSameAs(barcelona);
+            assertThat(refund.getClub()).isSameAs(booking.getCourt().getClub());
             assertThat(refund.getCredits()).isEqualTo(2);
             assertThat(response.refund().credits()).isEqualTo(2);
         }
@@ -280,9 +277,9 @@ class CancelBookingUseCaseTest {
         void cancellingTwiceRefundsOnceAndTheSecondIsAConflict() {
             paidWith(1, "16.00", "ch_mock_1");
             when(gateway.refund(any(), any())).thenReturn(new RefundResult("re_mock_1"));
-            useCaseAt(clock).execute(5001L, "ana@padel.test");
+            useCaseAt(clock).execute(CLUB, 5001L, "ana@padel.test");
 
-            assertThatThrownBy(() -> useCaseAt(clock).execute(5001L, "ana@padel.test"))
+            assertThatThrownBy(() -> useCaseAt(clock).execute(CLUB, 5001L, "ana@padel.test"))
                     .isInstanceOf(ConflictException.class).hasMessage("Booking 5001 is CANCELLED");
             verify(transactions).save(any());
             verify(gateway).refund(any(), any());

@@ -27,6 +27,9 @@ import org.springframework.data.domain.Sort;
 
 class ListCreditTransactionsUseCaseTest {
 
+    /** The active club. */
+    private static final Long CLUB = 10L;
+
     private final CreditTransactionRepository transactions = mock(CreditTransactionRepository.class);
     private final UserRepository users = mock(UserRepository.class);
     private final ListCreditTransactionsUseCase useCase = new ListCreditTransactionsUseCase(transactions, users);
@@ -51,12 +54,12 @@ class ListCreditTransactionsUseCaseTest {
         purchase.setPaymentMethod(method(7L, ana, "4242", true));
         purchase.setCreatedAt(LocalDateTime.of(2026, 6, 8, 10, 15));
         PageRequest unsorted = PageRequest.of(0, 20);
-        when(transactions.findByUserIdOrderByCreatedAtDescIdDesc(42L, unsorted))
+        when(transactions.findByUserIdAndClubIdOrderByCreatedAtDescIdDesc(42L, CLUB, unsorted))
                 .thenReturn(new PageImpl<>(List.of(consumption, purchase), unsorted, 2));
 
-        Page<CreditTransactionResponse> page = useCase.execute(CLIENT_EMAIL, PageRequest.of(0, 20, Sort.by("credits")));
+        Page<CreditTransactionResponse> page = useCase.execute(CLUB, CLIENT_EMAIL, PageRequest.of(0, 20, Sort.by("credits")));
 
-        verify(transactions).findByUserIdOrderByCreatedAtDescIdDesc(42L, unsorted);
+        verify(transactions).findByUserIdAndClubIdOrderByCreatedAtDescIdDesc(42L, CLUB, unsorted);
         assertThat(page.getContent()).containsExactly(
                 new CreditTransactionResponse(32L, CreditTransactionType.CONSUMPTION, -1, null, null, null,
                         Instant.parse("2026-06-09T18:00:00Z")),

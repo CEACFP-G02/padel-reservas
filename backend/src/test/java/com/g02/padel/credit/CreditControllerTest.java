@@ -11,6 +11,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.g02.padel.club.ActiveClub;
+import com.g02.padel.club.ResolveActiveClub;
 import com.g02.padel.credit.dto.CreditBalanceResponse;
 import com.g02.padel.credit.dto.CreditTransactionResponse;
 import com.g02.padel.credit.dto.PurchaseCreditsRequest;
@@ -24,6 +26,7 @@ import com.g02.padel.shared.exception.PaymentDeclinedException;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -45,6 +48,9 @@ import org.springframework.test.web.servlet.MockMvc;
 @WithMockUser(username = CreditControllerTest.CLIENT, roles = "CLIENT")
 class CreditControllerTest {
 
+    /** The active club. */
+    private static final Long CLUB = 10L;
+
     static final String CLIENT = "ana@padel.test";
     private static final String BODY = "{ \"packId\": 2, \"paymentMethodId\": 7 }";
     private static final CreditTransactionResponse PURCHASE = new CreditTransactionResponse(31L,
@@ -61,9 +67,17 @@ class CreditControllerTest {
     @MockBean
     private ListCreditTransactionsUseCase transactions;
 
+    @MockBean
+    private ResolveActiveClub resolveActiveClub;
+
+    @BeforeEach
+    void theActiveClub() {
+        when(resolveActiveClub.execute(any(), any(), any())).thenReturn(new ActiveClub(CLUB));
+    }
+
     @Test
     void buysAPackAndAnswersTheNewBalanceAndTheTransaction() throws Exception {
-        when(purchase.execute(eq(CLIENT), any())).thenReturn(new PurchaseResponse(15L, PURCHASE));
+        when(purchase.execute(eq(CLUB), eq(CLIENT), any())).thenReturn(new PurchaseResponse(15L, PURCHASE));
 
         mvc.perform(post("/api/v1/credit/purchases").contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isCreated())
@@ -72,12 +86,12 @@ class CreditControllerTest {
                           "amount": 140.00, "packSize": 10, "paymentMethodId": 7,
                           "createdAt": "2026-06-08T10:15:00Z" } }
                         """, true));
-        verify(purchase).execute(CLIENT, new PurchaseCreditsRequest(2L, 7L));
+        verify(purchase).execute(CLUB, CLIENT, new PurchaseCreditsRequest(2L, 7L));
     }
 
     @Test
     void answers402WhenTheChargeIsDeclined() throws Exception {
-        when(purchase.execute(eq(CLIENT), any())).thenThrow(new PaymentDeclinedException());
+        when(purchase.execute(eq(CLUB), eq(CLIENT), any())).thenThrow(new PaymentDeclinedException());
 
         mvc.perform(post("/api/v1/credit/purchases").contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isPaymentRequired())
@@ -88,7 +102,7 @@ class CreditControllerTest {
 
     @Test
     void answers404ForAnUnknownPackOrPaymentMethod() throws Exception {
-        when(purchase.execute(eq(CLIENT), any())).thenThrow(NotFoundException.of("Payment method", 7L));
+        when(purchase.execute(eq(CLUB), eq(CLIENT), any())).thenThrow(NotFoundException.of("Payment method", 7L));
 
         mvc.perform(post("/api/v1/credit/purchases").contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isNotFound())
@@ -106,7 +120,7 @@ class CreditControllerTest {
 
     @Test
     void answersTheBalance() throws Exception {
-        when(balance.execute(CLIENT)).thenReturn(new CreditBalanceResponse(15L));
+        when(balance.execute(CLUB, CLIENT)).thenReturn(new CreditBalanceResponse(15L));
 
         mvc.perform(get("/api/v1/credit/balance"))
                 .andExpect(status().isOk())
@@ -116,7 +130,7 @@ class CreditControllerTest {
     @Test
     void pagesTheTransactions() throws Exception {
         Pageable page = PageRequest.of(1, 5);
-        when(transactions.execute(eq(CLIENT), eq(page))).thenReturn(new PageImpl<>(List.of(PURCHASE), page, 6));
+        when(transactions.execute(eq(CLUB), eq(CLIENT), eq(page))).thenReturn(new PageImpl<>(List.of(PURCHASE), page, 6));
 
         mvc.perform(get("/api/v1/credit/transactions").param("page", "1").param("size", "5"))
                 .andExpect(status().isOk())

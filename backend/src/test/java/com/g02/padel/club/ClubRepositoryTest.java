@@ -62,15 +62,18 @@ class ClubRepositoryTest {
     }
 
     @Test
-    void deletesOnlyTheMembershipsOfAUser() {
+    void deletesOnlyTheMembershipOfThatUserInThatClub() {
         User ana = client();
         User bob = client();
+        Club valencia = clubs.findAll().stream().filter(c -> !c.isDefault()).findFirst().orElseThrow();
+        memberships.save(ClubMembership.of(ana, valencia));
         memberships.save(ClubMembership.of(ana, clubs.defaultClub()));
         memberships.save(ClubMembership.of(bob, clubs.defaultClub()));
 
-        memberships.deleteByUserId(ana.getId());
+        memberships.deleteByUserIdAndClubId(ana.getId(), clubs.defaultClub().getId());
 
-        assertThat(memberships.findByUserId(ana.getId())).isEmpty();
+        assertThat(memberships.findByUserId(ana.getId())).singleElement()
+                .satisfies(m -> assertThat(m.getClub().getName()).isEqualTo("Valencia"));
         assertThat(memberships.findByUserId(bob.getId())).hasSize(1);
     }
 

@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 
-/** UC (owner): list bookings, optionally filtered by date, court, client and status. */
+/** UC (owner): list the bookings of a club, optionally filtered by date, court, client and status. */
 @Service
 public class ListBookingsUseCase {
 
@@ -23,10 +23,10 @@ public class ListBookingsUseCase {
     }
 
     @Transactional(readOnly = true)
-    public Page<BookingResponse> execute(LocalDate date, Long courtId, Long userId, BookingStatus status,
+    public Page<BookingResponse> execute(Long clubId, LocalDate date, Long courtId, Long userId, BookingStatus status,
                                          Pageable pageable) {
         return bookingRepository
-                .findAll(BookingSpecifications.filter(userId, courtId, status, date, date),
+                .findAll(BookingSpecifications.filter(clubId, userId, courtId, status, date, date),
                         BookingSpecifications.withDefaultSort(pageable))
                 .map(BookingMapper::toResponse);
     }

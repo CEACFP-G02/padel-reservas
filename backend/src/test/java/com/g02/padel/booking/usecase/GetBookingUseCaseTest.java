@@ -23,6 +23,9 @@ import org.junit.jupiter.api.Test;
 
 class GetBookingUseCaseTest {
 
+    /** The active club. */
+    private static final Long CLUB = 10L;
+
     private final BookingRepository bookings = mock(BookingRepository.class);
     private final UserRepository users = mock(UserRepository.class);
     private final GetBookingUseCase useCase = new GetBookingUseCase(new BookingAccess(bookings, users, Clock.systemUTC(), 24));
@@ -35,21 +38,21 @@ class GetBookingUseCaseTest {
         when(users.findByEmail("ana@padel.test")).thenReturn(Optional.of(ana));
         when(users.findByEmail("bob@padel.test")).thenReturn(Optional.of(user(43L, "bob@padel.test", "Bob", Role.CLIENT)));
         when(users.findByEmail("owner@padel.test")).thenReturn(Optional.of(user(1L, "owner@padel.test", "O", Role.OWNER)));
-        when(bookings.findById(5001L)).thenReturn(Optional.of(booking));
+        when(bookings.findByIdAndCourtClubId(5001L, CLUB)).thenReturn(Optional.of(booking));
     }
 
     @Test
     void aClientReadsTheirOwnBookingAndTheOwnerAnyBooking() {
-        assertThat(useCase.execute(5001L, "ana@padel.test").userName()).isEqualTo("Ana");
-        assertThat(useCase.execute(5001L, "owner@padel.test").id()).isEqualTo(5001L);
+        assertThat(useCase.execute(CLUB, 5001L, "ana@padel.test").userName()).isEqualTo("Ana");
+        assertThat(useCase.execute(CLUB, 5001L, "owner@padel.test").id()).isEqualTo(5001L);
     }
 
     @Test
     void someoneElsesBookingLooksMissingToAClient() {
-        assertThatThrownBy(() -> useCase.execute(5001L, "bob@padel.test"))
+        assertThatThrownBy(() -> useCase.execute(CLUB, 5001L, "bob@padel.test"))
                 .isInstanceOf(NotFoundException.class).hasMessage("Booking 5001 not found");
-        when(bookings.findById(9L)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> useCase.execute(9L, "owner@padel.test"))
+        when(bookings.findByIdAndCourtClubId(9L, CLUB)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> useCase.execute(CLUB, 9L, "owner@padel.test"))
                 .isInstanceOf(NotFoundException.class).hasMessage("Booking 9 not found");
     }
 }

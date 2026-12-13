@@ -7,7 +7,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 
-/** Optional filters for booking lists; a null value means "any". */
+/** Filters for the booking lists of a club; all but the club are optional and a null value means "any". */
 public final class BookingSpecifications {
 
     /** Most recent first, unless the caller asked for another order. */
@@ -16,9 +16,9 @@ public final class BookingSpecifications {
     private BookingSpecifications() {
     }
 
-    public static Specification<Booking> filter(Long userId, Long courtId, BookingStatus status,
+    public static Specification<Booking> filter(Long clubId, Long userId, Long courtId, BookingStatus status,
                                                 LocalDate from, LocalDate to) {
-        return Specification.<Booking>where(null)
+        return Specification.<Booking>where((root, q, cb) -> cb.equal(root.get("court").get("club").get("id"), clubId))
                 .and(userId == null ? null : (root, q, cb) -> cb.equal(root.get("user").get("id"), userId))
                 .and(courtId == null ? null : (root, q, cb) -> cb.equal(root.get("court").get("id"), courtId))
                 .and(status == null ? null : (root, q, cb) -> cb.equal(root.get("status"), status))

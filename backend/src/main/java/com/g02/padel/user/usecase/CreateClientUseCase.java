@@ -15,7 +15,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** UC (owner): create a client account on their behalf. Always a CLIENT, active, member of the default club. */
+/**
+ * UC (owner): add a client to a club, creating their account (always a CLIENT, active) on their behalf. If the email
+ * already belongs to a client, that client joins the club with their account unchanged.
+ */
 @Service
 public class CreateClientUseCase {
 
@@ -33,11 +36,25 @@ public class CreateClientUseCase {
     }
 
     @Transactional
-    public ClientResponse execute(CreateClientRequest request) {
+    public ClientResponse execute(Long clubId, CreateClientRequest request) {
         String email = Emails.normalize(request.email());
-        if (userRepository.existsByEmail(email)) {
-            throw new ConflictException("Email " + email + " is already registered");
+        User client = userRepository.findByEmail(email)
+                .map(CreateClientUseCase::requireClient)
+                .orElseGet(() -> newClient(email, request));
+        if (!membershipRepository.existsByUserIdAndClubId(client.getId(), clubId)) {
+            membershipRepository.save(ClubMembership.of(client, clubRepository.getReferenceById(clubId)));
         }
+        return UserMapper.toClientResponse(client);
+    }
+
+    private static User requireClient(User existing) {
+        if (existing.getRole() != Role.CLIENT) {
+            throw new ConflictException("Email " + existing.getEmail() + " is already registered");
+        }
+        return existing;
+    }
+
+    private User newClient(String email, CreateClientRequest request) {
         var user = new User();
         user.setName(request.name().trim());
         user.setEmail(email);
@@ -45,8 +62,6 @@ public class CreateClientUseCase {
         user.setPasswordHash(passwordEncoder.encode(request.password()));
         user.setRole(Role.CLIENT);
         user.setActive(true);
-        User saved = userRepository.save(user);
-        membershipRepository.save(ClubMembership.of(saved, clubRepository.defaultClub()));
-        return UserMapper.toClientResponse(saved);
+        return userRepository.save(user);
     }
 }

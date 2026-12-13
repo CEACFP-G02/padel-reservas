@@ -26,8 +26,8 @@ REST API consumed by the admin web panel and the mobile app. This document is th
 ### Active club — the `X-Club-Id` header
 
 `X-Club-Id` carries the id of one of the clubs of `GET /clubs`. The endpoints that take it only read and write that
-club: a court or block of another club answers `404`, as if it did not exist, and lists and totals leave the other
-clubs out. There is no "all clubs" value.
+club: a court, block, booking, client or credit pack of another club answers `404`, as if it did not exist, and lists
+and totals leave the other clubs out. There is no "all clubs" value.
 
 - **Without the header** the request is about the **default club** — never about all of them.
 - An **OWNER** may use any active club; a **CLIENT** only those they are a member of. This also applies to the default
@@ -35,8 +35,9 @@ clubs out. There is no "all clubs" value.
 - `400` if the value is not a number (`"Invalid value 'abc' for X-Club-Id"`). `404` (`"Club 9 not found"`) if the club
   does not exist, is inactive or, for a CLIENT, is not one of theirs. The club is checked before the role, so a request
   with both a wrong club and a wrong role is a `404`, not a `403`.
-- **Endpoints that take it:** Courts, Schedule, Availability, Court blocks, Dashboard and Stats. The others ignore it
-  for now: Bookings and Users are not separated by club yet, and Credit packs are those of the default club.
+- **Endpoints that take it:** Courts, Schedule, Availability, Court blocks, Bookings, Users, Dashboard, Stats, Credit
+  packs and Credits. The others are not about one club and ignore it: Auth (a client who signs up joins the default
+  club), Clubs and Payment methods (a saved card works in every club).
 
 Schema: owned by Flyway (`db/migration`). `V8` adds the `REFUND` credit transaction type and the refund
 recorded on a booking (`refunded_credits`, `refunded_amount`, `refund_reference`, `refunded_at`, all null until a
@@ -250,12 +251,15 @@ Same slot rules as above, for this court only (any date, so the admin calendar c
 
 | Method | Path | Role | Purpose |
 |---|---|---|---|
-| GET | `/bookings` | OWNER | All bookings. Query: `date`, `courtId`, `userId`, `status`, pagination |
-| GET | `/me/bookings` | CLIENT | Own bookings (upcoming + history), paginated. Query: `status`, `from`, `to`, pagination |
+| GET | `/bookings` | OWNER | All bookings of the active club. Query: `date`, `courtId`, `userId`, `status`, pagination |
+| GET | `/me/bookings` | CLIENT | Own bookings in the active club (upcoming + history), paginated. Query: `status`, `from`, `to`, pagination |
 | GET | `/bookings/{id}` | OWNER, CLIENT* | Single booking (*client: only own) |
-| POST | `/bookings` | OWNER, CLIENT | Create. Client books for self; owner books manually for any client |
+| POST | `/bookings` | OWNER, CLIENT | Create. Client books for self; owner books manually for any client of the club |
 | PATCH | `/bookings/{id}` | OWNER, CLIENT* | Reschedule: new date, slots and optionally court |
 | DELETE | `/bookings/{id}` | OWNER, CLIENT* | Cancel and refund what it paid (min-notice rule applies to clients) |
+
+A booking belongs to the club of its court, and these endpoints only work on the active club (`X-Club-Id`): a booking
+or court of another club is `404`, for an OWNER too.
 
 Create body:
 ```json
@@ -274,11 +278,12 @@ Create rules (`201` + the booking response below):
 - A slot that has already started (or a past `date`) → `400`.
 - A slot taken by a non-cancelled booking or a court block → `409` (`"07:00-08:00 is not available on court 3"`). Free/taken is the same computation as availability.
 - Each slot's `price` is the schedule price at this moment (snapshot); `totalPrice` is their sum.
-- `404` if the court does not exist — or, for a CLIENT, is inactive (an OWNER gets `400 "Court 3 is inactive"`) — or if an OWNER's `clientId` is not a client. An OWNER without `clientId` → `400`.
+- `404` if the court does not exist in the active club — or, for a CLIENT, is inactive (an OWNER gets `400 "Court 3 is inactive"`) — or if an OWNER's `clientId` is not a client of the active club (`"Client 42 not found"`; checked before the inactive rule below). An OWNER without `clientId` → `400`.
 - An OWNER booking for an **inactive** client (one removed with `DELETE /users/{id}`, see Users) → `400` (`"Client 42 is inactive"`); nothing is booked. Reactivate the client first with `PATCH /users/{id} { "active": true }`. This rule is checked before the slots, so it wins over a `409`.
 
 Paying a client booking (CLIENT only) — **credit first, then money**:
-- With `N` requested slots and a credit balance `B` (see *Credits*), `k = min(B, N)` slots are paid with credits:
+- With `N` requested slots and a credit balance `B` in the court's club (see *Credits*; credits of another club never
+  count), `k = min(B, N)` slots are paid with credits:
   **one** `CONSUMPTION` transaction of `-k` is written to the client's ledger (none when `k = 0`). Credits cover
   the earliest `k` slots.
 - The other `N - k` slots are paid in money: the sum of their slot price snapshots (`slots[].price`) is charged to
@@ -331,16 +336,16 @@ otherwise — on a confirmed booking, and on a cancelled one that had paid nothi
 Each `slots[].price` is a snapshot of the court's slot price taken when the slot was booked; later schedule price changes never alter an existing booking. `totalPrice` is the sum of the slot prices. A cancelled booking is kept with status `CANCELLED`; only a `CONFIRMED` booking can be cancelled or rescheduled.
 
 Listing and reading:
-- `GET /bookings` (OWNER only; a CLIENT gets `403`): every client's bookings, filtered by any of `date`, `courtId`, `userId`, `status`.
-- `GET /me/bookings` (CLIENT only; an OWNER gets `403`): only the caller's bookings, filtered by `status` and the inclusive date range `from`–`to`.
+- `GET /bookings` (OWNER only; a CLIENT gets `403`): every client's bookings in the active club, filtered by any of `date`, `courtId`, `userId`, `status`.
+- `GET /me/bookings` (CLIENT only; an OWNER gets `403`): only the caller's bookings **in the active club**, filtered by `status` and the inclusive date range `from`–`to`. A client of several clubs asks for each one.
 - Both are paginated and sorted by `date` descending (most recent first) unless `sort` is given.
-- `GET /bookings/{id}`: the OWNER reads any booking; a CLIENT reads only their own — someone else's is `404`, the same as a missing one.
+- `GET /bookings/{id}`: the OWNER reads any booking of the active club; a CLIENT reads only their own there — someone else's or another club's is `404`, the same as a missing one.
 
 Cancel — `DELETE /bookings/{id}` → `200` + the booking response, now `CANCELLED` and with its `refund` when one
 was made. The booking is kept with status `CANCELLED` and its slots become free again.
 - **Refund:** cancelling gives back everything the booking paid (see *Paying a client booking*), whoever cancels:
   - credits it consumed → one `REFUND` transaction of `+creditsUsed` in the client's ledger, referencing the
-    booking, so the balance goes back up (see *Credits*);
+    booking, so the balance goes back up (see *Credits*) in the club of the booking's court;
   - money it charged → the same amount is refunded to the card through the payment gateway, using the
     booking's charge reference;
   - a booking that paid nothing (an OWNER manual booking, or one whose slots were all priced `0.00` and had no
@@ -355,7 +360,7 @@ was made. The booking is kept with status `CANCELLED` and its slots become free 
   ```
 - The OWNER may cancel at any time.
 - Only a `CONFIRMED` booking can be cancelled → otherwise `409` (`"Booking 5001 is CANCELLED"`).
-- `404` if the booking does not exist or — for a CLIENT — is not theirs.
+- `404` if the booking does not exist in the active club or — for a CLIENT — is not theirs.
 
 Reschedule — `PATCH /bookings/{id}` → `200` + the booking response. Body (replaces date and slots; `courtId` optional, omitted keeps the current court):
 ```json
@@ -366,6 +371,7 @@ Reschedule — `PATCH /bookings/{id}` → `200` + the booking response. Body (re
 }
 ```
 - Same slot rules and errors as create (`400` past / outside the schedule / not consecutive, `409` taken). The booking's own current slots count as free, so it can be shifted onto times that overlap itself.
+- A booking never changes club: a `courtId` of another club is `404` (`"Court 3 not found"`).
 - The new slots are priced at the current schedule price (a new snapshot).
 - Same minimum-notice rule as cancel for a CLIENT, measured on the booking's current start; same `CONFIRMED`-only and `404` rules.
 - **Rescheduling never moves money.** For a booking paid in the app (a CLIENT's booking, see *Paying a client
@@ -423,12 +429,12 @@ covered by another block). `404` if the block does not exist.
 
 | Method | Path | Role | Purpose |
 |---|---|---|---|
-| GET | `/users` | OWNER | List clients. Query: `search`, pagination |
+| GET | `/users` | OWNER | List the clients of the active club. Query: `search`, pagination |
 | GET | `/users/{id}` | OWNER | Single client |
-| POST | `/users` | OWNER | Create client. Body: `{ name, email, password, phone? }` |
+| POST | `/users` | OWNER | Create client, or add an existing one to the active club. Body: `{ name, email, password, phone? }` |
 | PATCH | `/users/{id}` | OWNER | Update client. Body: any of `{ name, email, phone, active }` |
-| DELETE | `/users/{id}` | OWNER | Remove client (deactivate if it has bookings) |
-| GET | `/users/{id}/bookings` | OWNER | A client's bookings |
+| DELETE | `/users/{id}` | OWNER | Remove client from the active club |
+| GET | `/users/{id}/bookings` | OWNER | A client's bookings in the active club |
 
 Self profile edits go through `PATCH /auth/me` (see *Auth*) rather than `/users/{id}`.
 
@@ -436,15 +442,18 @@ Every endpoint here is OWNER-only (a CLIENT gets `403`) and works on **clients o
 is never listed, and `GET`/`PATCH`/`DELETE /users/{id}` of an owner id is `404`, the same as an
 unknown id.
 
+A client has **one account** and is a member of one or more clubs. These endpoints only see the members of the active
+club (`X-Club-Id`): a client of other clubs only is `404` (`"Client 42 not found"`).
+
 Client response (`GET /users/{id}`, `POST`, `PATCH`, and the items of `GET /users`):
 ```json
 { "id": 42, "name": "Ana López", "email": "ana@padel.test", "phone": "600000000", "active": true }
 ```
-`phone` is `null` when not given. `active: false` means the client was removed but kept because it has
-bookings; an inactive client cannot log in.
+`phone` is `null` when not given. `active: false` means the client was deactivated (see *Update*) or removed but kept
+because it has history (see *Remove*); an inactive client cannot log in, in any club.
 
 List — `GET /users?search=ana&page=0&size=20` → `200` + `PageResponse<Client>`:
-- Active and inactive clients, sorted by `name` ascending unless `sort` is given.
+- Active and inactive clients of the active club, sorted by `name` ascending unless `sort` is given.
 - `search` (optional) matches clients whose name, email or phone contains it, ignoring case.
 
 Create — `POST /users` → `201` + the client:
@@ -454,9 +463,13 @@ Create — `POST /users` → `201` + the client:
 - Same body and rules as `POST /auth/register`: `name` required, not blank, max 200; `email` required,
   a valid email; `password` required, 8–72 characters (the owner hands it to the client); `phone`
   optional, max 30. Otherwise `400` with `fieldErrors`.
-- The account is always a `CLIENT` and starts active, whatever else the body contains.
-- Emails are stored trimmed and lower-cased. An email any user already has → `409`
-  (`"Email ana@padel.test is already registered"`).
+- The account is always a `CLIENT` and starts active, whatever else the body contains. It is a member of the active
+  club only.
+- Emails are stored trimmed and lower-cased.
+- **The email already belongs to a client** → that client is added to the active club and returned (`201`). The account
+  is left **unchanged**: the `name`, `password` and `phone` sent are ignored, and an inactive account stays inactive
+  (check `active` in the response). If they are already a member, nothing changes.
+- The email belongs to an OWNER → `409` (`"Email owner@padel.test is already registered"`).
 
 Update — `PATCH /users/{id}` → `200` + the client. Only the fields present change:
 ```json
@@ -464,20 +477,29 @@ Update — `PATCH /users/{id}` → `200` + the client. Only the fields present c
 ```
 - `name` must not be blank (max 200), `email` must be a valid email, `phone` max 30 (`""` clears it),
   `active: true` reactivates a removed client. Otherwise `400` with `fieldErrors`.
-- Changing `email` to one another user already has → `409` (same message as create). Keeping the
+- **The change is account-wide:** `name`, `email`, `phone` and `active` are shared by all the client's clubs, so
+  `active: false` stops them logging in everywhere. Only the lookup is about the active club.
+- Changing `email` to one another user already has → `409` (`"Email ana@padel.test is already registered"`). Keeping the
   client's own email is fine.
 - The password and the role cannot be changed here.
 
-Remove — `DELETE /users/{id}` → `204`:
-- A client with bookings (any status) is **soft-deleted**, like courts: it becomes `active: false` and
-  its bookings are kept. Removing an already inactive client is also `204`.
-- A client without bookings is deleted for good.
+Remove — `DELETE /users/{id}` → `204`. It removes the client from the active club; the first rule that applies wins:
+1. Not a client of the active club → `404`.
+2. Has upcoming bookings in this club (`CONFIRMED` and not started yet) → `409`
+   (`"Client 42 has upcoming bookings in this club: cancel them first"`) and nothing changes.
+3. Also a member of other clubs → only the membership of this club is removed. The account stays as it was, with its
+   past bookings and any credits here, which count again if they are added back.
+4. This is their last club and they have any history in any club (bookings of any status, saved cards — removed ones
+   too — or credit transactions) → **soft-deleted**, like courts: the account becomes `active: false`, everything is
+   kept and they stay a member, so `PATCH { "active": true }` reactivates them. Removing an already inactive client is
+   also `204`.
+5. Otherwise the account is deleted for good.
 
 A client's bookings — `GET /users/{id}/bookings?page=0&size=20` → `200` + `PageResponse<Booking>` (items are
 the booking response of *Bookings*):
-- Every booking of that client, any status (`CONFIRMED`, `CANCELLED`, `COMPLETED`), also for an inactive client.
+- Every booking of that client in the active club, any status (`CONFIRMED`, `CANCELLED`, `COMPLETED`), also for an inactive client.
 - Most recent first (`date` desc, then `id` desc) unless `sort` is given — the same order as `GET /bookings`.
-- `404` if the id does not exist or is not a client (`"Client 7 not found"`); a CLIENT gets `403`.
+- `404` if the id is not a client of the active club (`"Client 7 not found"`); a CLIENT gets `403`.
 
 ---
 
@@ -590,14 +612,15 @@ not depend on the clock: a past slot still counts as available.
 
 ## Credit packs — `/api/v1/credit-packs`
 
-Prepaid packs of reservations the owner offers. There are exactly four packs, one per size
+Prepaid packs of reservations each club offers; these endpoints are about the active club (`X-Club-Id`). Every club has
+exactly four packs, one per size
 (`5`, `10`, `15` and `20` reservations); the owner only sets their prices. Packs cannot be created or
 deleted. Listing is open to OWNER and CLIENT (a client lists the packs to buy one, see *Credits*); changing a
 price is OWNER-only (a CLIENT gets `403`).
 
 | Method | Path | Role | Purpose |
 |---|---|---|---|
-| GET | `/credit-packs` | OWNER, CLIENT | The four packs, by size |
+| GET | `/credit-packs` | OWNER, CLIENT | The four packs of the active club, by size |
 | PATCH | `/credit-packs/{id}` | OWNER | Update a pack's price. Body: `{ price }` |
 
 CreditPack:
@@ -624,7 +647,7 @@ Update price — `PATCH /credit-packs/2` → `200` + the updated pack:
 ```
 - `price` is required, `>= 0`, at most 2 decimals and at most `999999.99`; otherwise `400` with `fieldErrors`.
 - Only the price changes; any other field in the body (e.g. `size`) is ignored.
-- `404` if the pack does not exist.
+- `404` if the pack does not exist in the active club.
 
 ---
 
@@ -699,16 +722,20 @@ amount; a refund always succeeds and returns a `re_mock_…` reference. Test car
 A client buys a credit pack (see *Credit packs*) with one of their saved cards (see *Payment methods*)
 and gets credits: **1 credit = 1 prepaid reservation**. Credits never expire.
 
+**Credits belong to one club.** They are bought from a club's packs, only pay for courts of that club, and a refund goes
+back to the club of the booking's court. A client of several clubs has a separate balance and history in each; these
+endpoints are about the active one (`X-Club-Id`).
+
 Credits are a ledger of transactions: a `PURCHASE` adds the pack's `size`; a `CONSUMPTION` subtracts the
 credits a client's booking used (see *Paying a client booking* under Bookings); a `REFUND` gives them back when
-that booking is cancelled (see *Cancel* under Bookings). The balance is the sum of the client's transactions. Every endpoint here is CLIENT-only and works on the caller's own credits: an
+that booking is cancelled (see *Cancel* under Bookings). The balance is the sum of the client's transactions in the club. Every endpoint here is CLIENT-only and works on the caller's own credits: an
 OWNER gets `403`, an anonymous caller `401`.
 
 | Method | Path | Role | Purpose |
 |---|---|---|---|
 | POST | `/credit/purchases` | CLIENT | Buy a pack. Body: `{ packId, paymentMethodId }` |
-| GET | `/credit/balance` | CLIENT | The caller's current balance |
-| GET | `/credit/transactions` | CLIENT | The caller's transactions, paginated |
+| GET | `/credit/balance` | CLIENT | The caller's current balance in the active club |
+| GET | `/credit/transactions` | CLIENT | The caller's transactions in the active club, paginated |
 
 CreditTransaction:
 ```json
@@ -737,14 +764,14 @@ Buy — `POST /credit/purchases` → `201`:
   that transaction. A pack priced `0.00` is not charged; its credits are added directly.
 - Charge declined → `402` (`"Payment declined: no credits were added"`) and nothing changes.
 - `packId` and `paymentMethodId` are required → otherwise `400` with `fieldErrors`.
-- `404` if the pack does not exist (`"Credit pack 2 not found"`) or the payment method does not exist, was
+- `404` if the pack does not exist in the active club (`"Credit pack 2 not found"`) or the payment method does not exist, was
   removed or belongs to another client (`"Payment method 7 not found"`).
 
 Balance — `GET /credit/balance` → `200`:
 ```json
 { "balance": 15 }
 ```
-`0` for a client who never bought credits.
+`0` for a client who never bought credits in that club.
 
 Transactions — `GET /credit/transactions?page=0&size=20` → `200` + `PageResponse<CreditTransaction>`,
 most recent first (`createdAt` then `id`, descending), refunds included. The order is fixed; `sort` is ignored.

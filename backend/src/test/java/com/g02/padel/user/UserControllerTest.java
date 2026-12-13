@@ -14,6 +14,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.g02.padel.club.ActiveClub;
+import com.g02.padel.club.ResolveActiveClub;
 import com.g02.padel.shared.exception.ConflictException;
 import com.g02.padel.shared.exception.NotFoundException;
 import com.g02.padel.user.dto.ClientResponse;
@@ -26,6 +28,7 @@ import com.g02.padel.user.usecase.ListClientBookingsUseCase;
 import com.g02.padel.user.usecase.ListClientsUseCase;
 import com.g02.padel.user.usecase.UpdateClientUseCase;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -46,6 +49,9 @@ import org.springframework.test.web.servlet.MockMvc;
 @ActiveProfiles("test")
 @WithMockUser(username = "owner@padel.test", roles = "OWNER")
 class UserControllerTest {
+
+    /** The active club. */
+    private static final Long CLUB = 10L;
 
     private static final ClientResponse ANA = new ClientResponse(42L, "Ana López", "ana@padel.test", "600000000", true);
     private static final String CREATE_BODY = """
@@ -68,10 +74,18 @@ class UserControllerTest {
     @MockBean
     private ListClientBookingsUseCase listClientBookings;
 
+    @MockBean
+    private ResolveActiveClub resolveActiveClub;
+
+    @BeforeEach
+    void theActiveClub() {
+        when(resolveActiveClub.execute(any(), any(), any())).thenReturn(new ActiveClub(CLUB));
+    }
+
     @Test
     void listsClientsWithSearchAndPagination() throws Exception {
         var pageable = PageRequest.of(1, 5, Sort.by("email"));
-        when(listClients.execute("ana", pageable)).thenReturn(new PageImpl<>(List.of(ANA), pageable, 6));
+        when(listClients.execute(CLUB, "ana", pageable)).thenReturn(new PageImpl<>(List.of(ANA), pageable, 6));
 
         mvc.perform(get("/api/v1/users").param("search", "ana").param("page", "1").param("size", "5").param("sort", "email"))
                 .andExpect(status().isOk())
@@ -86,14 +100,14 @@ class UserControllerTest {
     @Test
     void listsByNameWhenNoSortIsGiven() throws Exception {
         var pageable = PageRequest.of(0, 20, Sort.by("name"));
-        when(listClients.execute(null, pageable)).thenReturn(new PageImpl<>(List.of(ANA), pageable, 1));
+        when(listClients.execute(CLUB, null, pageable)).thenReturn(new PageImpl<>(List.of(ANA), pageable, 1));
 
         mvc.perform(get("/api/v1/users")).andExpect(status().isOk()).andExpect(jsonPath("$.content[0].id").value(42));
     }
 
     @Test
     void getsAClientWithTheDocumentedShape() throws Exception {
-        when(getClient.execute(42L)).thenReturn(ANA);
+        when(getClient.execute(CLUB, 42L)).thenReturn(ANA);
 
         mvc.perform(get("/api/v1/users/42"))
                 .andExpect(status().isOk())
@@ -104,7 +118,7 @@ class UserControllerTest {
 
     @Test
     void answers404WithTheUniformErrorForAMissingClient() throws Exception {
-        when(getClient.execute(99L)).thenThrow(NotFoundException.of("Client", 99L));
+        when(getClient.execute(CLUB, 99L)).thenThrow(NotFoundException.of("Client", 99L));
 
         mvc.perform(get("/api/v1/users/99"))
                 .andExpect(status().isNotFound())
@@ -114,7 +128,7 @@ class UserControllerTest {
 
     @Test
     void ownerCreatesAClient() throws Exception {
-        when(createClient.execute(new CreateClientRequest("Ana López", "ana@padel.test", "s3cret-pass", "600000000")))
+        when(createClient.execute(CLUB, new CreateClientRequest("Ana López", "ana@padel.test", "s3cret-pass", "600000000")))
                 .thenReturn(ANA);
 
         mvc.perform(post("/api/v1/users").contentType(MediaType.APPLICATION_JSON).content(CREATE_BODY))
@@ -134,12 +148,12 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.fieldErrors.name").exists())
                 .andExpect(jsonPath("$.fieldErrors.email").exists())
                 .andExpect(jsonPath("$.fieldErrors.password").exists());
-        verify(createClient, never()).execute(any());
+        verify(createClient, never()).execute(any(), any());
     }
 
     @Test
     void createAnswers409ForADuplicateEmail() throws Exception {
-        when(createClient.execute(any())).thenThrow(new ConflictException("Email ana@padel.test is already registered"));
+        when(createClient.execute(eq(CLUB), any())).thenThrow(new ConflictException("Email ana@padel.test is already registered"));
 
         mvc.perform(post("/api/v1/users").contentType(MediaType.APPLICATION_JSON).content(CREATE_BODY))
                 .andExpect(status().isConflict())
@@ -149,7 +163,7 @@ class UserControllerTest {
 
     @Test
     void ownerUpdatesAClientPartially() throws Exception {
-        when(updateClient.execute(42L, new UpdateClientRequest(null, null, "611111111", null))).thenReturn(ANA);
+        when(updateClient.execute(CLUB, 42L, new UpdateClientRequest(null, null, "611111111", null))).thenReturn(ANA);
 
         mvc.perform(patch("/api/v1/users/42").contentType(MediaType.APPLICATION_JSON).content("{ \"phone\": \"611111111\" }"))
                 .andExpect(status().isOk())
@@ -164,13 +178,13 @@ class UserControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors.name").exists())
                 .andExpect(jsonPath("$.fieldErrors.email").exists());
-        verify(updateClient, never()).execute(any(), any());
+        verify(updateClient, never()).execute(any(), any(), any());
     }
 
     @Test
     void updateAnswers409ForAnEmailInUseAnd404ForAMissingClient() throws Exception {
-        when(updateClient.execute(eq(42L), any())).thenThrow(new ConflictException("Email bruno@padel.test is already registered"));
-        when(updateClient.execute(eq(99L), any())).thenThrow(NotFoundException.of("Client", 99L));
+        when(updateClient.execute(eq(CLUB), eq(42L), any())).thenThrow(new ConflictException("Email bruno@padel.test is already registered"));
+        when(updateClient.execute(eq(CLUB), eq(99L), any())).thenThrow(NotFoundException.of("Client", 99L));
 
         mvc.perform(patch("/api/v1/users/42").contentType(MediaType.APPLICATION_JSON).content("{ \"email\": \"bruno@padel.test\" }"))
                 .andExpect(status().isConflict());
@@ -181,12 +195,12 @@ class UserControllerTest {
     @Test
     void ownerDeletesAClient() throws Exception {
         mvc.perform(delete("/api/v1/users/42")).andExpect(status().isNoContent());
-        verify(deleteClient).execute(42L);
+        verify(deleteClient).execute(CLUB, 42L);
     }
 
     @Test
     void deleteAnswers404ForAMissingClient() throws Exception {
-        org.mockito.Mockito.doThrow(NotFoundException.of("Client", 99L)).when(deleteClient).execute(99L);
+        org.mockito.Mockito.doThrow(NotFoundException.of("Client", 99L)).when(deleteClient).execute(CLUB, 99L);
 
         mvc.perform(delete("/api/v1/users/99")).andExpect(status().isNotFound());
     }
@@ -194,7 +208,7 @@ class UserControllerTest {
     @Test
     void listsAClientsBookingsPaged() throws Exception {
         var pageable = PageRequest.of(1, 5);
-        when(listClientBookings.execute(42L, pageable)).thenReturn(new PageImpl<>(List.of(), pageable, 6));
+        when(listClientBookings.execute(CLUB, 42L, pageable)).thenReturn(new PageImpl<>(List.of(), pageable, 6));
 
         mvc.perform(get("/api/v1/users/42/bookings").param("page", "1").param("size", "5"))
                 .andExpect(status().isOk())
@@ -206,7 +220,7 @@ class UserControllerTest {
 
     @Test
     void clientBookingsAnswer404ForAnUnknownClient() throws Exception {
-        when(listClientBookings.execute(eq(99L), any())).thenThrow(NotFoundException.of("Client", 99L));
+        when(listClientBookings.execute(eq(CLUB), eq(99L), any())).thenThrow(NotFoundException.of("Client", 99L));
 
         mvc.perform(get("/api/v1/users/99/bookings"))
                 .andExpect(status().isNotFound())

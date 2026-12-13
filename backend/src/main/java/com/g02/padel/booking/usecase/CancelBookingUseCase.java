@@ -11,8 +11,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * UC: cancel a booking and refund what it paid, all or nothing. Clients must respect the minimum notice; OWNER may
- * cancel any time.
+ * UC: cancel a booking of a club and refund what it paid, all or nothing. Clients must respect the minimum notice;
+ * OWNER may cancel any time.
  */
 @Service
 public class CancelBookingUseCase {
@@ -28,8 +28,8 @@ public class CancelBookingUseCase {
     }
 
     @Transactional
-    public BookingResponse execute(Long id, String requesterEmail) {
-        Booking booking = bookingAccess.changeable(id, requesterEmail).booking();
+    public BookingResponse execute(Long clubId, Long id, String requesterEmail) {
+        Booking booking = bookingAccess.changeable(clubId, id, requesterEmail).booking();
         booking.cancel(LocalDateTime.now(clock));
         bookingRefund.refund(booking);
         return BookingMapper.toResponse(booking);

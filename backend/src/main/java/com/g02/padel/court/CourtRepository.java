@@ -22,12 +22,6 @@ public interface CourtRepository extends JpaRepository<Court, Long>, JpaSpecific
     @Query("SELECT c FROM Court c WHERE c.id = :id AND c.club.id = :clubId")
     Optional<Court> findByIdAndClubIdForUpdate(@Param("id") Long id, @Param("clubId") Long clubId);
 
-    /** The same lock on a court of any club. */
-    // TODO(phase-2b): BookableSlots is the last caller; scope it with findByIdAndClubIdForUpdate and remove this.
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT c FROM Court c WHERE c.id = :id")
-    Optional<Court> findByIdForUpdate(@Param("id") Long id);
-
     boolean existsByClubIdAndNameIgnoreCase(Long clubId, String name);
 
     boolean existsByClubIdAndNameIgnoreCaseAndIdNot(Long clubId, String name, Long id);

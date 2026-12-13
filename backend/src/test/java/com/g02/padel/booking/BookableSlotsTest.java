@@ -30,6 +30,9 @@ import org.junit.jupiter.api.Test;
 /** Which requested slots can be booked, priced at the schedule's current price. Free/taken comes from T15's calculator. */
 class BookableSlotsTest {
 
+    /** The active club. */
+    private static final Long CLUB = 10L;
+
     private final CourtRepository courts = mock(CourtRepository.class);
     private final ScheduleRepository schedules = mock(ScheduleRepository.class);
     private final CourtDaySlotCalculator calculator = mock(CourtDaySlotCalculator.class);
@@ -130,27 +133,27 @@ class BookableSlotsTest {
 
     @Test
     void locksAnActiveCourtForBooking() {
-        when(courts.findByIdForUpdate(3L)).thenReturn(Optional.of(court));
+        when(courts.findByIdAndClubIdForUpdate(3L, CLUB)).thenReturn(Optional.of(court));
 
-        assertThat(bookable.lockCourt(3L, false)).isSameAs(court);
+        assertThat(bookable.lockCourt(CLUB, 3L, false)).isSameAs(court);
     }
 
     @Test
     void aMissingCourtOrAnInactiveOneForAClientIsNotFound() {
-        when(courts.findByIdForUpdate(9L)).thenReturn(Optional.empty());
-        when(courts.findByIdForUpdate(4L)).thenReturn(Optional.of(court(4L, false)));
+        when(courts.findByIdAndClubIdForUpdate(9L, CLUB)).thenReturn(Optional.empty());
+        when(courts.findByIdAndClubIdForUpdate(4L, CLUB)).thenReturn(Optional.of(court(4L, false)));
 
-        assertThatThrownBy(() -> bookable.lockCourt(9L, true))
+        assertThatThrownBy(() -> bookable.lockCourt(CLUB, 9L, true))
                 .isInstanceOf(NotFoundException.class).hasMessage("Court 9 not found");
-        assertThatThrownBy(() -> bookable.lockCourt(4L, false))
+        assertThatThrownBy(() -> bookable.lockCourt(CLUB, 4L, false))
                 .isInstanceOf(NotFoundException.class).hasMessage("Court 4 not found");
     }
 
     @Test
     void theOwnerIsToldAnInactiveCourtCannotBeBooked() {
-        when(courts.findByIdForUpdate(4L)).thenReturn(Optional.of(court(4L, false)));
+        when(courts.findByIdAndClubIdForUpdate(4L, CLUB)).thenReturn(Optional.of(court(4L, false)));
 
-        assertThatThrownBy(() -> bookable.lockCourt(4L, true))
+        assertThatThrownBy(() -> bookable.lockCourt(CLUB, 4L, true))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("Court 4 is inactive");
     }
 
