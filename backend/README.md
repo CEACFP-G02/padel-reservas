@@ -1,5 +1,10 @@
 # padel-backend — REST API
 
+## Demo en línea
+
+- **Panel del propietario:** https://padel-reservas-g02.web.app — `owner@padel.test` / `Owner1234!`
+- **App móvil (APK Android):** https://padel-reservas-g02.web.app/padel-reservas.apk — `maria.cliente@padel.test` / `Owner1234!` (Android pedirá permitir la instalación de orígenes desconocidos)
+
 Spring Boot 3.3 REST API (Java 21, Maven) for padel-reservas. It serves the admin panel
 (`../web`, OWNER) and the client app (`../mobile`, CLIENT) under `/api/v1`. The contract is
 specified in `../docs/api.md`, the single source of truth for every endpoint and DTO.
@@ -30,9 +35,15 @@ docker run -d --name padel-db -p 5432:5432 \
 ./mvnw package   # → target/padel-backend-0.0.1-SNAPSHOT.jar
 ```
 
-Flyway applies `src/main/resources/db/migration` (`V1__init.sql`, `V2__align_with_api_contract.sql`)
-on startup; Hibernate only validates the schema (`ddl-auto=validate`). Never edit an applied
-migration — add a new `V<n>__<description>.sql` instead.
+Flyway applies the migrations on startup; Hibernate only validates the schema (`ddl-auto=validate`):
+
+- `V1`–`V7` — SQL, in `src/main/resources/db/migration` (`V1__init.sql` … `V7__booking_payment.sql`: initial
+  schema, API alignment, booking-slot price snapshot, credit packs, payment methods, credit ledger, booking payment).
+- `V8`–`V9` — Java (`BaseJavaMigration`), in `src/main/java/db/migration`: `V8__booking_refund` (refunds on
+  cancellation) and `V9__club` (clubs and memberships; seeds the clubs Barcelona, the default, and Valencia).
+
+Never edit an applied migration — add a new `V<n>__<description>` (SQL, or Java when it must look up
+constraint names) instead.
 
 ## Configuration
 
@@ -55,6 +66,30 @@ at weekends. Blocks and existing bookings are respected, so it never creates con
 demo client already has bookings it does nothing. It logs how many bookings it created. It is off by default and
 **must never be enabled in production** (it writes fake bookings into the real database); turn it off again after
 the first run.
+
+## Despliegue
+
+El backend se despliega en **Cloud Run** (servicio `padel-api`, región `europe-west1`, proyecto `depistage`),
+construido desde el código fuente (`gcloud run deploy --source`), y usa **Cloud SQL** (instancia `padel-db`,
+PostgreSQL 16, base de datos `padel`) a través del Cloud SQL socket factory. Desde la raíz del repositorio, con
+`deploy/config.sh` relleno (ver [`deploy/README.md`](../deploy/README.md)):
+
+```bash
+bash deploy/deploy-backend.sh
+```
+
+El script conecta la instancia (`--add-cloudsql-instances depistage:europe-west1:padel-db`), permite el acceso
+público (`--allow-unauthenticated`) y fija estas variables de entorno, con valores tomados de `deploy/config.sh`:
+
+| Variable | Valor |
+|---|---|
+| `DB_URL` | `jdbc:postgresql:///padel?cloudSqlInstance=depistage:europe-west1:padel-db&socketFactory=com.google.cloud.sql.postgres.SocketFactory` |
+| `DB_USER` / `DB_PASSWORD` | usuario y contraseña de Cloud SQL (`DB_USER`, `DB_PASSWORD`) |
+| `JWT_SECRET` | `JWT_SECRET` (clave HMAC en Base64, ≥ 256 bits) |
+| `CORS_ALLOWED_ORIGINS` | `https://padel-reservas-g02.web.app,http://localhost` (panel + WebView de la APK) |
+
+Al terminar imprime la URL del servicio: **https://padel-api-637962699210.europe-west1.run.app** (API en `/api/v1`). Flyway crea y migra el esquema en el
+primer arranque.
 
 ## Structure
 

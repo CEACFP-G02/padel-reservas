@@ -1,12 +1,13 @@
 # padel-mobile — client app
 
+## Demo en línea
+
+- **Panel del propietario:** https://padel-reservas-g02.web.app — `owner@padel.test` / `Owner1234!`
+- **App móvil (APK Android):** https://padel-reservas-g02.web.app/padel-reservas.apk — `maria.cliente@padel.test` / `Owner1234!` (Android pedirá permitir la instalación de orígenes desconocidos)
+
 Ionic + Angular app for the **CLIENT** actor of padel-reservas. It talks to the REST API
 (`/api/v1`) specified in `../docs/api.md`, which is the source of truth for every model and
 endpoint here.
-
-> Scaffold: feature facade methods (except `BookingFacade.createBooking`) are TODO stubs that throw
-> `TODO: … — see docs/api.md#<section>`. Auth (login, registration, token refresh), API services, the JWT
-> interceptor, the client guard, token storage and booking from a slot are implemented and tested.
 
 ## Run
 
@@ -26,7 +27,7 @@ npm run lint
 | File | Used by | `apiBaseUrl` |
 |---|---|---|
 | `environment.ts` | `npm start` (browser, `ng serve`) and tests | `http://localhost:8080/api/v1` |
-| `environment.prod.ts` | `npm run build` (production, browser) | `http://localhost:8080/api/v1` |
+| `environment.prod.ts` | `npm run build` (production) and the release APK | `https://padel-api-637962699210.europe-west1.run.app/api/v1` |
 | `environment.android.ts` | `npm run build:android` (Android emulator) | `http://10.0.2.2:8080/api/v1` |
 
 `10.0.2.2` is the Android emulator's alias for the host machine (inside the emulator `localhost` is the
@@ -73,6 +74,25 @@ Why the extra settings: the WebView is served from `http://localhost` (`server.a
 for development; a release build should use an HTTPS API, `androidScheme: 'https'` and no cleartext exception.
 
 iOS is not set up (`npx cap add ios` needs macOS + Xcode).
+
+## Despliegue / distribución
+
+La app de cliente se distribuye como **APK de release firmada**, publicada en Firebase Hosting (no está en Google
+Play): **https://padel-reservas-g02.web.app/padel-reservas.apk**. Desde la raíz del repositorio, después de `deploy/deploy-web.sh` (la APK se copia dentro de la
+build del panel):
+
+```bash
+bash deploy/deploy-apk.sh
+```
+
+El script ejecuta `npm ci`, `ng build --configuration production`, `npx cap sync android` y `./gradlew
+assembleRelease` (firmada con `mobile/android/padel-release.keystore` y `mobile/android/key.properties`, creados por
+`deploy/00-setup-once.sh`), copia `app-release.apk` como `padel-reservas.apk` en la build del panel y vuelve a
+desplegar Firebase Hosting, que la sirve como `application/vnd.android.package-archive`.
+
+La APK es una build de **producción**: usa `environment.prod.ts` y llama al backend de Cloud Run
+(`https://padel-api-637962699210.europe-west1.run.app/api/v1`), **no** a `localhost` ni a `10.0.2.2`. Para probar contra un backend local usa
+`npm run android:run` (ver *Android (Capacitor)*).
 
 ## Stack
 
