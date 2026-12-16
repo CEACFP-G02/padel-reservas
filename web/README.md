@@ -27,7 +27,7 @@ The API base URL is set in `src/environments/environment*.ts` (`apiBaseUrl`, def
 | Zoneless | `provideZonelessChangeDetection()` in `app.config.ts`; `zone.js` is not installed or polyfilled. Change detection is driven by signals, inputs and events. Don't rely on zone-patched async APIs to refresh the view. |
 | Signals for state | Facades keep private `signal()`s and expose read-only signals / `computed()`. Pages read them in templates. Route params come in as signal `input()`s (`withComponentInputBinding`) and `effect()`s react to them. |
 | Angular Material (M3) | Added with `ng add @angular/material` (azure-blue theme, Roboto typography). Shell = `mat-sidenav` + `mat-toolbar`; lists use `mat-table`; forms use `mat-form-field`/`mat-datepicker`; create/edit uses `mat-dialog`; feedback uses `mat-snackbar`. |
-| HTTP | `provideHttpClient(withInterceptors([jwtInterceptor]))`, typed `HttpClient` calls. |
+| HTTP | `provideHttpClient(withInterceptors([jwtInterceptor, clubInterceptor]))`, typed `HttpClient` calls. |
 | Tests | Vitest via `@angular/build:unit-test` (the Angular CLI default). |
 
 ## Structure
@@ -41,6 +41,11 @@ src/app/
 │       ├── jwt.interceptor.ts      functional interceptor: Authorization: Bearer <token>; on 401 refreshes once and retries
 │       ├── owner.guard.ts          functional CanActivate: role OWNER, else /login?returnUrl=…
 │       └── token-storage.ts        localStorage + JWT payload decoding
+│   └── club/
+│       ├── active-club.store.ts    the owner's clubs + the active one (localStorage padel.activeClubId; first active club as fallback)
+│       ├── club.facade.ts          club use cases (loadClubs, select, createClub, updateClub); writes reload the list
+│       ├── club.interceptor.ts     X-Club-Id: <active club> on API requests (registered after jwtInterceptor)
+│       └── club-switch.ts          whenClubSwitches(reset): facades forget state cached for the previous club
 ├── shared/
 │   ├── models/                     interfaces + enums mirroring the API DTOs (Role, CourtType, BookingStatus, …)
 │   ├── ui/shell, ui/nav-list       authenticated layout and side navigation
@@ -62,6 +67,10 @@ service. Facades are the only place that changes feature state.
 `/login` is public. Everything else renders inside the shell, behind `ownerGuard`. `/`
 redirects to `/dashboard`.
 
+**Active club.** Every scoped request carries `X-Club-Id` (the club chosen in the top bar). The shell loads
+`GET /clubs` (owners see every club) and shows pages once a club is known. Switching club re-creates the page
+on screen, or goes to `/dashboard` when the url names an id of the previous club.
+
 | Path | Feature |
 |---|---|
 | `/dashboard` | dashboard |
@@ -71,6 +80,7 @@ redirects to `/dashboard`.
 | `/courts/:courtId/schedule` | schedule |
 | `/courts/:courtId/blocks` | courtblock |
 | `/clients`, `/clients/:id` | user |
+| `/clubs` | club (list, create, edit) |
 
 ## Use cases (OWNER) → facade methods
 
@@ -86,6 +96,7 @@ Each facade method maps 1:1 to a use case of the OWNER actor in the T3 use-case 
 | courtblock | `CourtBlockFacade` | `listBlocks`, `createBlock`, `removeBlock` | `GET`/`POST /courts/{id}/blocks`, `DELETE /court-blocks/{id}` |
 | user | `UserFacade` | `listClients`, `getClient`, `createClient`, `updateClient`, `deleteClient`, `listClientBookings` | `GET /users` (paged), `GET /users/{id}`, `POST /users`, `PATCH /users/{id}`, `DELETE /users/{id}`, `GET /users/{id}/bookings` (paged) |
 | dashboard | `DashboardFacade` | `getDashboardSummary` | `GET /dashboard/summary` |
+| club | `ClubFacade` (core, via `ClubApi`) | `loadClubs`, `select`, `createClub`, `updateClub`; signals `clubs`, `activeClubId`, `activeClub` | `GET /clubs`, `POST /clubs`, `PATCH /clubs/{id}` |
 
 Paginated lists come back as `PageResponse<T>` (`content`, `page`, `size`, `totalElements`, `totalPages`) and
 take `page`/`size`/`sort`; list facades keep the metadata in a `page` signal for `mat-paginator`. Times are `HH:mm`.

@@ -33,6 +33,9 @@ import org.junit.jupiter.api.Test;
 /** Multi-court search and the nearby-days window (±7 clamped to today). Day slots come from a stubbed calculator. */
 class GetAvailabilityUseCaseTest {
 
+    /** The active club. */
+    private static final Long CLUB = 10L;
+
     private static final LocalDate TODAY = MONDAY;
 
     private final CourtRepository courts = mock(CourtRepository.class);
@@ -63,7 +66,7 @@ class GetAvailabilityUseCaseTest {
         day(2L, date, "08:00-09:00", "!09:00-10:00");
         day(3L, date, "09:00-10:00", "10:00-11:00");
 
-        assertThat(useCase.execute(date, 2)).isEqualTo(new AvailabilityResponse(date, 2, true, List.of(
+        assertThat(useCase.execute(CLUB, date, 2)).isEqualTo(new AvailabilityResponse(date, 2, true, List.of(
                 slot("08:00", "09:00", List.of(1L, 2L), "16.00"),
                 slot("09:00", "10:00", List.of(1L, 3L), "16.00")), List.of()));
     }
@@ -74,7 +77,7 @@ class GetAvailabilityUseCaseTest {
         day(1L, date, "08:00-09:00");
         day(3L, date, "08:00-09:00", "10:00-11:00");
 
-        assertThat(useCase.execute(date, 1).slots()).containsExactly(
+        assertThat(useCase.execute(CLUB, date, 1).slots()).containsExactly(
                 slot("08:00", "09:00", List.of(1L, 3L), "16.00"),
                 slot("10:00", "11:00", List.of(3L), "16.00"));
     }
@@ -85,7 +88,7 @@ class GetAvailabilityUseCaseTest {
         day(1L, date, "08:00-09:00");
         day(2L, date, "08:30-09:30");
 
-        assertThat(useCase.execute(date, 2).available()).isFalse();
+        assertThat(useCase.execute(CLUB, date, 2).available()).isFalse();
     }
 
     @Test
@@ -99,7 +102,7 @@ class GetAvailabilityUseCaseTest {
         day(1L, date, "08:00-09:00");
         day(2L, date, "08:00-09:00");
 
-        assertThat(useCase.execute(date, 2).slots())
+        assertThat(useCase.execute(CLUB, date, 2).slots())
                 .containsExactly(slot("08:00", "09:00", List.of(1L, 2L), "14.50"));
     }
 
@@ -109,7 +112,7 @@ class GetAvailabilityUseCaseTest {
         LocalDate date = TODAY.plusDays(2);
         day(1L, date, "08:00-09:00");
 
-        assertThat(useCase.execute(date, 1).slots())
+        assertThat(useCase.execute(CLUB, date, 1).slots())
                 .containsExactly(slot("08:00", "09:00", List.of(1L), "16.00"));
     }
 
@@ -122,7 +125,7 @@ class GetAvailabilityUseCaseTest {
         both(date.minusDays(8), "08:00-09:00");             // outside the window
         both(date.plusDays(8), "08:00-09:00");              // outside the window
 
-        assertThat(useCase.execute(date, 2)).isEqualTo(new AvailabilityResponse(date, 2, false, List.of(), List.of(
+        assertThat(useCase.execute(CLUB, date, 2)).isEqualTo(new AvailabilityResponse(date, 2, false, List.of(), List.of(
                 new AlternativeDay(date.minusDays(2), 2),
                 new AlternativeDay(date.plusDays(1), 1))));
     }
@@ -134,7 +137,7 @@ class GetAvailabilityUseCaseTest {
         both(TODAY.plusDays(7), "08:00-09:00");
         both(TODAY.plusDays(8), "08:00-09:00");
 
-        AvailabilityResponse response = useCase.execute(TODAY, 2);
+        AvailabilityResponse response = useCase.execute(CLUB, TODAY, 2);
 
         assertThat(response.alternativeDays()).extracting(AlternativeDay::date)
                 .containsExactly(TODAY.plusDays(3), TODAY.plusDays(7));
@@ -149,7 +152,7 @@ class GetAvailabilityUseCaseTest {
         both(TODAY.plusDays(10), "08:00-09:00");
         both(TODAY.plusDays(11), "08:00-09:00");
 
-        AvailabilityResponse response = useCase.execute(date, 2);
+        AvailabilityResponse response = useCase.execute(CLUB, date, 2);
 
         assertThat(response.alternativeDays()).extracting(AlternativeDay::date)
                 .containsExactly(TODAY, TODAY.plusDays(10));
@@ -161,7 +164,7 @@ class GetAvailabilityUseCaseTest {
         LocalDate date = TODAY.plusDays(10);
         day(1L, date, "08:00-09:00");
 
-        assertThat(useCase.execute(date, 2))
+        assertThat(useCase.execute(CLUB, date, 2))
                 .isEqualTo(new AvailabilityResponse(date, 2, false, List.of(), List.of()));
     }
 
@@ -172,26 +175,26 @@ class GetAvailabilityUseCaseTest {
             day(id, date, "08:00-09:00");
         }
 
-        assertThat(useCase.execute(date, 4))
+        assertThat(useCase.execute(CLUB, date, 4))
                 .isEqualTo(new AvailabilityResponse(date, 4, false, List.of(), List.of()));
     }
 
     @Test
     void rejectsAPastDate() {
-        assertThatThrownBy(() -> useCase.execute(TODAY.minusDays(1), 1))
+        assertThatThrownBy(() -> useCase.execute(CLUB, TODAY.minusDays(1), 1))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("date must be today or later");
     }
 
     @Test
     void rejectsLessThanOneCourt() {
-        assertThatThrownBy(() -> useCase.execute(TODAY, 0))
+        assertThatThrownBy(() -> useCase.execute(CLUB, TODAY, 0))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("courts must be at least 1");
     }
 
     private void givenActiveCourts(Court... active) {
-        when(courts.findByActiveTrue()).thenReturn(List.of(active));
+        when(courts.findByClubIdAndActiveTrue(CLUB)).thenReturn(List.of(active));
         for (Court c : active) {
             when(schedules.findByCourtId(c.getId())).thenReturn(Optional.of(schedule(c, 60, "16.00")));
         }

@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
-import { Court, CourtQuery, PageResponse } from '../../shared/models';
+import { Court, CourtQuery, PageResponse, Schedule } from '../../shared/models';
 import { toHttpParams } from '../../shared/util/http-params';
 
 /** Read-only REST client for docs/api.md#courts--apiv1courts. */
@@ -18,5 +18,10 @@ export class CourtApi {
 
   get(id: number): Observable<Court> {
     return this.http.get<Court>(`${this.baseUrl}/${id}`);
+  }
+
+  /** 404 when the court has no schedule yet (docs/api.md#schedule--apiv1courtsidschedule). */
+  schedule(id: number): Observable<Schedule> {
+    return this.http.get<Schedule>(`${this.baseUrl}/${id}/schedule`);
   }
 }

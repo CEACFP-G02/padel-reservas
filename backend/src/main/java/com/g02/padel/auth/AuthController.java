@@ -1,5 +1,6 @@
 package com.g02.padel.auth;
 
+import com.g02.padel.auth.dto.CurrentUserResponse;
 import com.g02.padel.auth.dto.LoginRequest;
 import com.g02.padel.auth.dto.LoginResponse;
 import com.g02.padel.auth.dto.RefreshTokenRequest;
@@ -59,7 +60,7 @@ public class AuthController {
     }
 
     @GetMapping("/me")
-    public UserResponse me(Authentication authentication) {
+    public CurrentUserResponse me(Authentication authentication) {
         return getCurrentUser.execute(authentication.getName());
     }
 

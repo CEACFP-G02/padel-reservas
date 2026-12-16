@@ -1,5 +1,6 @@
 package com.g02.padel.credit;
 
+import com.g02.padel.club.Club;
 import com.g02.padel.shared.enums.CreditTransactionType;
 import com.g02.padel.user.User;
 import jakarta.persistence.Column;
@@ -40,15 +41,19 @@ public class CreditTransaction {
     @JoinColumn(name = "user_id", nullable = false, updatable = false)
     private User user;
 
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "club_id", nullable = false, updatable = false)
+    private Club club;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20, updatable = false)
     private CreditTransactionType type;
 
-    /** Change in the balance: positive for a purchase, negative for a consumption. */
+    /** Change in the balance: positive for a purchase or a refund, negative for a consumption. */
     @Column(nullable = false, updatable = false)
     private int credits;
 
-    /** Money charged for a purchase (EUR); null for a consumption. */
+    /** Money charged for a purchase (EUR); null for a consumption or a refund. */
     @Column(precision = 8, scale = 2, updatable = false)
     private BigDecimal amount;
 
@@ -63,7 +68,7 @@ public class CreditTransaction {
     @Column(name = "charge_reference", length = 100, updatable = false)
     private String chargeReference;
 
-    /** The booking a consumption paid for; null for a purchase. */
+    /** The booking a consumption paid for, or whose cancellation a refund gave back; null for a purchase. */
     @Column(name = "booking_id", updatable = false)
     private Long bookingId;
 

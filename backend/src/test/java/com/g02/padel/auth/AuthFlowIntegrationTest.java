@@ -1,6 +1,7 @@
 package com.g02.padel.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -8,6 +9,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.g02.padel.club.Club;
+import com.g02.padel.club.ClubRepository;
 import com.g02.padel.shared.enums.Role;
 import com.g02.padel.user.UserRepository;
 import java.util.UUID;
@@ -31,11 +34,17 @@ class AuthFlowIntegrationTest {
     private ObjectMapper json;
     @Autowired
     private UserRepository userRepository;
+    @Autowired
+    private ClubRepository clubs;
 
     @Test
     void aVisitorRegistersLogsInAndUsesTheTokens() throws Exception {
         String email = uniqueEmail();
-        register(email, "{}").andExpect(status().isCreated()).andExpect(jsonPath("$.role").value("CLIENT"));
+        Club valencia = clubs.findAll().stream().filter(c -> c.getName().equals("Valencia")).findFirst().orElseThrow();
+        register(email, "{ \"clubId\": " + valencia.getId() + " }")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.role").value("CLIENT"))
+                .andExpect(jsonPath("$.clubs").doesNotExist());
 
         JsonNode tokens = login(email, "s3cret-pass");
         String accessToken = tokens.get("accessToken").asText();
@@ -44,7 +53,8 @@ class AuthFlowIntegrationTest {
         mvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + accessToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value(email))
-                .andExpect(jsonPath("$.role").value("CLIENT"));
+                .andExpect(jsonPath("$.role").value("CLIENT"))
+                .andExpect(jsonPath("$.clubs[*].name").value(contains("Valencia")));
 
         String refreshed = body(mvc.perform(post("/api/v1/auth/refresh").contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(java.util.Map.of(

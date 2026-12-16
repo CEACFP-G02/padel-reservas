@@ -1,6 +1,8 @@
 import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 
+import { ActiveClubStore } from '../../core/club/active-club.store';
+
 import { Court, CourtType } from '../../shared/models';
 import { API, pageOf, setUpHttp } from '../../testing/http';
 import { CourtError, CourtFacade } from './court.facade';
@@ -30,6 +32,14 @@ describe('CourtFacade', () => {
   });
 
   afterEach(() => http.verify());
+
+  /** Makes another club the active one and runs the effects. */
+  function switchClub(): void {
+    const store = TestBed.inject(ActiveClubStore);
+    store.select((store.activeClubId() ?? 0) + 1);
+    TestBed.tick();
+    localStorage.clear();
+  }
 
   async function settle<T>(
     promise: Promise<T>,
@@ -242,5 +252,13 @@ describe('CourtFacade', () => {
 
       expect((await errorOf(failing)).message).toBe('La pista ya no existe.');
     });
+  });
+
+  it('forgets the selected court of the previous club when the active club changes', async () => {
+    await settle(facade.getCourt(2), `${API}/courts/2`, 'GET', (req) => req.flush(wall));
+
+    switchClub();
+
+    expect(facade.selected()).toBeNull();
   });
 });

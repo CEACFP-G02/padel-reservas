@@ -21,7 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * UC (owner): block a court for a time range on a date. It must end in the future and may not cover a
+ * UC (owner): block a court of a club for a time range on a date. It must end in the future and may not cover a
  * CONFIRMED booking (409); overlapping other blocks is fine.
  */
 @Service
@@ -41,7 +41,7 @@ public class CreateBlockUseCase {
     }
 
     @Transactional
-    public CourtBlockResponse execute(Long courtId, CourtBlockRequest request) {
+    public CourtBlockResponse execute(Long clubId, Long courtId, CourtBlockRequest request) {
         LocalTime start = request.start();
         LocalTime end = request.end();
         if (!end.isAfter(start)) {
@@ -52,7 +52,8 @@ public class CreateBlockUseCase {
             throw new IllegalArgumentException("Block " + range + " on " + request.date() + " is in the past");
         }
         // Same lock as booking creation, so a booking and a block on this court cannot interleave.
-        Court court = courtRepository.findByIdForUpdate(courtId).orElseThrow(() -> NotFoundException.of("Court", courtId));
+        Court court = courtRepository.findByIdAndClubIdForUpdate(courtId, clubId)
+                .orElseThrow(() -> NotFoundException.of("Court", courtId));
         bookingRepository.findByCourtIdAndDate(courtId, request.date()).stream()
                 .filter(b -> b.getStatus() == BookingStatus.CONFIRMED)
                 .filter(b -> b.getSlots().stream()

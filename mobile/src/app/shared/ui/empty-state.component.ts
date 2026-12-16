@@ -3,13 +3,21 @@ import { IonIcon, IonText } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import { calendarOutline, informationCircleOutline } from 'ionicons/icons';
 
-/** Centered icon + message for empty lists and results. */
+import { BrandMarkComponent } from './brand-mark.component';
+
+/** Centered icon + message for empty lists and results; `icon="brand"` shows the brand mark. */
 @Component({
   selector: 'app-empty-state',
-  imports: [IonIcon, IonText],
+  imports: [IonIcon, IonText, BrandMarkComponent],
   template: `
     <div class="empty-state">
-      <span class="empty-icon"><ion-icon [name]="icon()" aria-hidden="true" /></span>
+      <span class="empty-icon">
+        @if (icon() === 'brand') {
+          <app-brand-mark [size]="28" />
+        } @else {
+          <ion-icon [name]="icon()" aria-hidden="true" />
+        }
+      </span>
       <ion-text><p>{{ message() }}</p></ion-text>
     </div>
   `,

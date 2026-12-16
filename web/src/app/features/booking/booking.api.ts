@@ -30,9 +30,9 @@ export class BookingApi {
     return this.http.post<Booking>(this.baseUrl, body);
   }
 
-  /** Soft-cancel: the booking stays with status CANCELLED (204, no body). */
-  cancel(id: number): Observable<void> {
-    return this.http.delete<void>(`${this.baseUrl}/${id}`);
+  /** Soft-cancel: resolves to the booking, now CANCELLED, with its `refund` when one was made (200). */
+  cancel(id: number): Observable<Booking> {
+    return this.http.delete<Booking>(`${this.baseUrl}/${id}`);
   }
 
   reschedule(id: number, body: RescheduleBookingRequest): Observable<Booking> {

@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * UC: slot grid of a single court on a date, each slot flagged available or not.
+ * UC: slot grid of a single court of a club on a date, each slot flagged available or not.
  * An inactive court exists only for an OWNER; a court without schedule has no slots.
  */
 @Service
@@ -32,8 +32,8 @@ public class GetCourtDayAvailabilityUseCase {
     }
 
     @Transactional(readOnly = true)
-    public CourtDayAvailabilityResponse execute(Long courtId, LocalDate date, Role viewer) {
-        Court court = courtRepository.findById(courtId)
+    public CourtDayAvailabilityResponse execute(Long clubId, Long courtId, LocalDate date, Role viewer) {
+        Court court = courtRepository.findByIdAndClubId(courtId, clubId)
                 .filter(c -> c.isActive() || viewer == Role.OWNER)
                 .orElseThrow(() -> NotFoundException.of("Court", courtId));
         List<CourtSlotResponse> slots = scheduleRepository.findByCourtId(courtId)

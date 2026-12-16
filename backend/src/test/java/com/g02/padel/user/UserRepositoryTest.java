@@ -2,6 +2,9 @@ package com.g02.padel.user;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.g02.padel.club.ClubMembership;
+import com.g02.padel.club.ClubMembershipRepository;
+import com.g02.padel.club.ClubRepository;
 import com.g02.padel.shared.enums.Role;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,11 +23,17 @@ class UserRepositoryTest {
     private UserRepository userRepository;
 
     @Autowired
+    private ClubRepository clubs;
+    @Autowired
+    private ClubMembershipRepository memberships;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Test
     void savesAndFindsUserByEmail() {
-        userRepository.saveAndFlush(user("ana@padel.test", Role.CLIENT));
+        User ana = userRepository.saveAndFlush(user("ana@padel.test", Role.CLIENT));
+        memberships.saveAndFlush(ClubMembership.of(ana, clubs.defaultClub()));
 
         var found = userRepository.findByEmail("ana@padel.test");
 

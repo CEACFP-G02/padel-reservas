@@ -296,3 +296,366 @@ ion-list.cards {
   justify-content: center;
   padding: var(--app-space-4) 0;
 }
+
+// Payment and booking progress, a cancelled booking and the profile editor: a centred sheet over a blurred backdrop.
+ion-modal.payment-progress-modal,
+ion-modal.booking-progress-modal,
+ion-modal.booking-cancelled-modal,
+ion-modal.edit-profile-modal {
+  --width: min(420px, calc(100% - 32px));
+  --height: auto;
+  --border-radius: 20px;
+  --box-shadow: var(--app-shadow-lg);
+  --backdrop-opacity: 0.45;
+}
+ion-modal.payment-progress-modal::part(backdrop),
+ion-modal.booking-progress-modal::part(backdrop),
+ion-modal.booking-cancelled-modal,
+ion-modal.edit-profile-modal::part(backdrop) {
+  backdrop-filter: blur(6px);
+}
+ion-modal.payment-progress-modal .ion-page,
+ion-modal.booking-progress-modal .ion-page,
+ion-modal.booking-cancelled-modal,
+ion-modal.edit-profile-modal .ion-page {
+  position: relative;
+  contain: content;
+}
+
+// Payment progress animations (keyframes of PaymentProgressModalComponent; global to keep its styles small).
+@keyframes payment-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes payment-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes payment-pulse {
+  from {
+    opacity: 0.9;
+    transform: scale(0.55);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+@keyframes payment-slide {
+  0%,
+  100% {
+    transform: translateX(-6px) rotate(-4deg);
+  }
+  50% {
+    transform: translateX(6px) rotate(4deg);
+  }
+}
+@keyframes payment-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+
+// Result marks of the payment and booking progress modals draw themselves (stroke-dashoffset).
+app-payment-progress-modal .mark,
+app-booking-progress-modal .mark,
+app-booking-cancelled-modal .mark {
+  width: 84px;
+  height: 84px;
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+app-payment-progress-modal .mark.success,
+app-booking-progress-modal .mark.success,
+app-booking-cancelled-modal .mark.success {
+  stroke: var(--ion-color-success);
+}
+app-payment-progress-modal .mark.danger,
+app-booking-progress-modal .mark.danger {
+  stroke: var(--ion-color-danger);
+}
+app-payment-progress-modal .mark.warning,
+app-booking-progress-modal .mark.warning {
+  stroke: var(--ion-color-secondary);
+}
+app-payment-progress-modal .mark-circle,
+app-booking-progress-modal .mark-circle,
+app-booking-cancelled-modal .mark-circle {
+  stroke-dasharray: 151;
+  stroke-dashoffset: 151;
+  animation: payment-draw 400ms ease-out forwards;
+}
+app-payment-progress-modal .mark-path,
+app-booking-progress-modal .mark-path,
+app-booking-cancelled-modal .mark-path {
+  stroke-width: 4;
+  stroke-dasharray: 48;
+  stroke-dashoffset: 48;
+  animation: payment-draw 300ms 250ms ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  app-payment-progress-modal .mark-circle,
+  app-booking-progress-modal .mark-circle,
+  app-payment-progress-modal .mark-path,
+  app-booking-progress-modal .mark-path,
+  app-booking-cancelled-modal .mark-circle,
+  app-booking-cancelled-modal .mark-path {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Availability search: the courts of the open slot and the sticky checkout bar (kept here for the component style budget). */
+app-availability-search {
+  .slot.selected {
+    --background: var(--app-primary-soft);
+  }
+  .court-picker {
+    margin: -4px 0 var(--app-space-1);
+    padding: 4px 0;
+    border: 1px solid var(--app-border);
+    border-radius: var(--app-radius);
+    background: var(--app-surface);
+  }
+  .court-picker ion-item {
+    --background: transparent;
+  }
+  .court-picker ion-checkbox::part(label) {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .court-name {
+    font-weight: 600;
+  }
+  .court-kind {
+    color: var(--app-muted);
+    font-size: 13px;
+  }
+  .court-price {
+    color: var(--ion-color-primary);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .checkout-bar {
+    padding: 12px var(--app-space-2) calc(12px + var(--ion-safe-area-bottom, 0px));
+    border-top: 1px solid var(--app-border);
+    background: var(--app-surface);
+    box-shadow: 0 -4px 16px rgb(15 23 42 / 0.08);
+  }
+  .checkout-summary {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-bottom: 8px;
+    font-variant-numeric: tabular-nums;
+  }
+  .checkout-summary span {
+    color: var(--app-muted);
+    font-size: 13px;
+  }
+}
+
+// Booking progress (BookingProgressModalComponent): layout, the bouncing brand ball and the result lines.
+@keyframes booking-ball-bounce {
+  0%,
+  100% {
+    transform: translateY(-34px);
+    animation-timing-function: cubic-bezier(0.5, 0, 1, 0.6);
+  }
+  46% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(1px) scale(1.14, 0.84);
+    animation-timing-function: cubic-bezier(0, 0.4, 0.5, 1);
+  }
+  56% {
+    transform: translateY(-2px) scale(0.96, 1.04);
+  }
+}
+@keyframes booking-shadow {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.55);
+  }
+  50% {
+    opacity: 0.6;
+    transform: scale(1);
+  }
+}
+@keyframes booking-ball-drop {
+  0% {
+    transform: translateY(-34px);
+  }
+  35% {
+    transform: translate(18px, -40px) rotate(60deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(52px, 46px) rotate(200deg);
+  }
+}
+app-booking-progress-modal {
+  display: block;
+
+  .sheet {
+    padding: var(--app-space-3) var(--app-space-3) var(--app-space-2);
+    text-align: center;
+  }
+  .phase {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    animation: payment-fade-in 250ms ease-out;
+  }
+  .phase ion-button,
+  .phase .card-options,
+  .phase .lines,
+  .phase .results {
+    align-self: stretch;
+  }
+  h2 {
+    margin: var(--app-space-1) 0 4px;
+    font-size: 20px;
+    font-weight: 800;
+  }
+  .date,
+  .message,
+  .paid {
+    margin: 0 0 var(--app-space-2);
+    color: var(--app-muted);
+  }
+  .date::first-letter {
+    text-transform: uppercase;
+  }
+  .lines,
+  .results {
+    margin: 0 0 var(--app-space-2);
+    padding: 0;
+    border: 1px solid var(--app-border);
+    border-radius: var(--app-radius);
+    list-style: none;
+    text-align: start;
+    font-variant-numeric: tabular-nums;
+  }
+  .lines li,
+  .results li {
+    padding: 10px var(--app-space-2);
+    border-bottom: 1px solid var(--app-border);
+  }
+  .lines li:last-child,
+  .results li:last-child {
+    border-bottom: 0;
+  }
+  .lines li {
+    font-weight: 600;
+  }
+  .results li {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 10px;
+    align-items: center;
+  }
+  .results .tick {
+    color: var(--ion-color-danger);
+    font-weight: 800;
+  }
+  .results li.ok .tick {
+    color: var(--ion-color-success);
+  }
+  .results .court {
+    font-weight: 600;
+  }
+  .results .detail {
+    color: var(--app-muted);
+    font-size: 14px;
+  }
+  .payment {
+    margin: 0 0 var(--app-space-2);
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: var(--app-accent-soft);
+    color: var(--app-on-accent-soft);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .card-options {
+    margin-bottom: var(--app-space-2);
+    border-radius: var(--app-radius);
+    text-align: start;
+    transition: box-shadow 200ms ease;
+  }
+  .card-options.attention {
+    box-shadow: 0 0 0 2px var(--ion-color-secondary);
+  }
+  .default {
+    margin-inline-start: 8px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--app-accent-soft);
+    color: var(--app-on-accent-soft);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .ball-scene {
+    width: 112px;
+    height: 112px;
+    overflow: visible;
+  }
+  .ball,
+  .ball-shadow {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+  }
+  .ball {
+    animation: booking-ball-bounce 1600ms infinite;
+  }
+  .ball-shadow {
+    fill: rgb(15 23 42 / 0.5);
+    transform-origin: 50% 50%;
+    animation: booking-shadow 1600ms ease-in-out infinite;
+  }
+  .ball-fill {
+    fill: var(--ion-color-secondary);
+  }
+  .ball-seams {
+    fill: none;
+    stroke: #fff;
+    stroke-width: 32;
+    stroke-linecap: round;
+  }
+  .ball-base {
+    fill: var(--ion-color-primary);
+  }
+  .ball-base-bar {
+    fill: var(--ion-color-secondary);
+  }
+  .dropped .ball {
+    animation: booking-ball-drop 900ms ease-in forwards;
+  }
+  .dropped .ball-shadow {
+    animation: none;
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  app-booking-progress-modal .phase,
+  app-booking-progress-modal .ball,
+  app-booking-progress-modal .ball-shadow {
+    animation: none;
+  }
+  app-booking-progress-modal .dropped .ball {
+    animation: none;
+    opacity: 0.35;
+  }
+}

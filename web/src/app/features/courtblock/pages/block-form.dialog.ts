@@ -11,8 +11,9 @@ import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 
-import { CourtBlock, CourtBlockRequest } from '../../../shared/models';
+import { Court, CourtBlock, CourtBlockRequest } from '../../../shared/models';
 import { toIsoDate } from '../../../shared/util/date';
 import {
   BLOCK_IN_THE_PAST,
@@ -22,10 +23,8 @@ import {
   END_AFTER_START,
 } from '../courtblock.facade';
 
-export interface BlockFormDialogData {
-  courtId: number;
-  courtName: string;
-}
+/** Either a fixed court, or the courts to choose from. */
+export type BlockFormDialogData = { courtId: number; courtName: string } | { courts: Court[] };
 
 /** `end` must be after `start` (both `HH:mm`, so they compare as strings). */
 function endAfterStart(group: AbstractControl): ValidationErrors | null {
@@ -43,7 +42,7 @@ function endAfterStart(group: AbstractControl): ValidationErrors | null {
 }
 
 /**
- * Create-block modal: one date and a time range, plus an optional reason. Saves through the facade and closes
+ * Create-block modal: a court (when not fixed), one date and a time range, plus an optional reason. Saves through the facade and closes
  * with the block; 400/409 from the API are shown inline and the modal stays open. Closes empty on cancel.
  */
 @Component({
@@ -54,12 +53,25 @@ function endAfterStart(group: AbstractControl): ValidationErrors | null {
     MatFormFieldModule,
     MatInputModule,
     MatDatepickerModule,
+    MatSelectModule,
     MatButtonModule,
   ],
   template: `
-    <h2 mat-dialog-title>Nuevo bloqueo · {{ data.courtName }}</h2>
+    <h2 mat-dialog-title>Nuevo bloqueo{{ fixedCourt ? ' · ' + fixedCourt.courtName : '' }}</h2>
     <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
       <mat-dialog-content>
+        @if (courts) {
+          <mat-form-field>
+            <mat-label>Pista</mat-label>
+            <mat-select formControlName="courtId">
+              @for (court of courts; track court.id) {
+                <mat-option [value]="court.id">{{ court.name }}</mat-option>
+              }
+            </mat-select>
+            <mat-error>Elige la pista.</mat-error>
+          </mat-form-field>
+        }
+
         <mat-form-field>
           <mat-label>Fecha</mat-label>
           <input matInput [matDatepicker]="picker" [min]="today" formControlName="date" />
@@ -138,7 +150,9 @@ export class BlockFormDialog {
   private readonly facade = inject(CourtBlockFacade);
   private readonly pendingTasks = inject(PendingTasks);
   protected readonly dialogRef = inject(MatDialogRef<BlockFormDialog, CourtBlock>);
-  protected readonly data = inject<BlockFormDialogData>(MAT_DIALOG_DATA);
+  private readonly data = inject<BlockFormDialogData>(MAT_DIALOG_DATA);
+  protected readonly fixedCourt = 'courtId' in this.data ? this.data : null;
+  protected readonly courts = 'courts' in this.data ? this.data.courts : null;
   protected readonly endAfterStartMessage = END_AFTER_START;
 
   /** Today at midnight: earlier days cannot be picked. */
@@ -153,6 +167,10 @@ export class BlockFormDialog {
   private readonly fb = inject(FormBuilder);
   protected readonly form = this.fb.group(
     {
+      courtId: this.fb.control<number | null>(
+        this.fixedCourt?.courtId ?? null,
+        Validators.required,
+      ),
       date: this.fb.control<Date | null>(null, Validators.required),
       start: this.fb.nonNullable.control('', Validators.required),
       end: this.fb.nonNullable.control('', Validators.required),
@@ -176,7 +194,8 @@ export class BlockFormDialog {
     this.saving.set(true);
     const done = this.pendingTasks.add();
     try {
-      this.dialogRef.close(await this.facade.createBlock(this.data.courtId, request));
+      const courtId = this.form.controls.courtId.value!;
+      this.dialogRef.close(await this.facade.createBlock(courtId, request));
     } catch (error) {
       this.show(
         error instanceof CourtBlockError

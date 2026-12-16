@@ -10,6 +10,7 @@ import com.g02.padel.booking.usecase.GetBookingUseCase;
 import com.g02.padel.booking.usecase.GetMyBookingsUseCase;
 import com.g02.padel.booking.usecase.ListBookingsUseCase;
 import com.g02.padel.booking.usecase.RescheduleBookingUseCase;
+import com.g02.padel.club.ActiveClub;
 import com.g02.padel.shared.enums.BookingStatus;
 import com.g02.padel.shared.web.PageResponse;
 import jakarta.validation.Valid;
@@ -56,48 +57,50 @@ public class BookingController {
 
     @PostMapping("/bookings")
     @ResponseStatus(HttpStatus.CREATED)
-    public BookingCreatedResponse create(Authentication authentication,
+    public BookingCreatedResponse create(ActiveClub club, Authentication authentication,
                                          @Valid @RequestBody CreateBookingRequest request) {
-        return createBooking.execute(authentication.getName(), request);
+        return createBooking.execute(club.id(), authentication.getName(), request);
     }
 
     @GetMapping("/bookings")
     @PreAuthorize("hasRole('OWNER')")
     public PageResponse<BookingResponse> list(
+            ActiveClub club,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(required = false) Long courtId,
             @RequestParam(required = false) Long userId,
             @RequestParam(required = false) BookingStatus status,
             @PageableDefault(size = 20) Pageable pageable) {
-        return PageResponse.of(listBookings.execute(date, courtId, userId, status, pageable));
+        return PageResponse.of(listBookings.execute(club.id(), date, courtId, userId, status, pageable));
     }
 
     @GetMapping("/bookings/{id}")
-    public BookingResponse get(Authentication authentication, @PathVariable Long id) {
-        return getBooking.execute(id, authentication.getName());
+    public BookingResponse get(ActiveClub club, Authentication authentication, @PathVariable Long id) {
+        return getBooking.execute(club.id(), id, authentication.getName());
     }
 
     @GetMapping("/me/bookings")
     @PreAuthorize("hasRole('CLIENT')")
     public PageResponse<BookingResponse> myBookings(
+            ActiveClub club,
             Authentication authentication,
             @RequestParam(required = false) BookingStatus status,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @PageableDefault(size = 20) Pageable pageable) {
-        return PageResponse.of(getMyBookings.execute(authentication.getName(), status, from, to, pageable));
+        return PageResponse.of(getMyBookings.execute(club.id(), authentication.getName(), status, from, to, pageable));
     }
 
-    /** Soft-cancel: the booking stays, with status CANCELLED. */
+    /** Soft-cancel: the booking stays, with status CANCELLED and the refund of what it paid. */
     @DeleteMapping("/bookings/{id}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void cancel(Authentication authentication, @PathVariable Long id) {
-        cancelBooking.execute(id, authentication.getName());
+    public BookingResponse cancel(ActiveClub club, Authentication authentication, @PathVariable Long id) {
+        return cancelBooking.execute(club.id(), id, authentication.getName());
     }
 
     @PatchMapping("/bookings/{id}")
-    public BookingResponse reschedule(Authentication authentication, @PathVariable Long id,
+    public BookingResponse reschedule(ActiveClub club, Authentication authentication,
+                                      @PathVariable Long id,
                                       @Valid @RequestBody RescheduleBookingRequest request) {
-        return rescheduleBooking.execute(id, authentication.getName(), request);
+        return rescheduleBooking.execute(club.id(), id, authentication.getName(), request);
     }
 }

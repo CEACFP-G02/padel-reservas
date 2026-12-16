@@ -8,17 +8,25 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatTableModule } from '@angular/material/table';
 import { RouterLink } from '@angular/router';
 
 import { Booking, BookingStatus } from '../../../shared/models';
 import { toIsoDate } from '../../../shared/util/date';
+import { cancelledMessage, refundSummary } from '../booking-labels';
 import { BookingFacade } from '../booking.facade';
-import { BookingFormDialog } from './booking-form.dialog';
+import { BookingStatusChip } from '../components/booking-status-chip';
+import { CancelBookingDialog } from './cancel-booking.dialog';
+import { RescheduleBookingDialog } from './reschedule-booking.dialog';
+
+const SNACK_DURATION = { duration: 4000 };
 
 @Component({
   selector: 'app-booking-list-page',
   imports: [
+    MatTooltipModule,
     MatTableModule,
     MatButtonModule,
     MatIconModule,
@@ -29,13 +37,14 @@ import { BookingFormDialog } from './booking-form.dialog';
     MatPaginatorModule,
     RouterLink,
     CurrencyPipe,
+    BookingStatusChip,
   ],
   template: `
     <header class="page-header">
       <h1>Reservas</h1>
-      <button matButton="filled" (click)="openCreate()">
+      <a matButton="filled" routerLink="/availability" data-testid="manual-booking">
         <mat-icon>add</mat-icon> Reserva manual
-      </button>
+      </a>
     </header>
 
     <mat-form-field appearance="outline">
@@ -76,7 +85,13 @@ import { BookingFormDialog } from './booking-form.dialog';
         <ng-container matColumnDef="status">
           <th mat-header-cell *matHeaderCellDef>Estado</th>
           <td mat-cell *matCellDef="let b">
-            <span class="status" [class.off]="b.status !== confirmed">{{ b.status }}</span>
+            <span
+              data-testid="status-tip"
+              [matTooltip]="refundTip(b)"
+              [matTooltipDisabled]="!b.refund"
+            >
+              <app-booking-status-chip [status]="b.status" [refunded]="!!b.refund" />
+            </span>
           </td>
         </ng-container>
         <ng-container matColumnDef="totalPrice">
@@ -120,6 +135,7 @@ import { BookingFormDialog } from './booking-form.dialog';
 export class BookingListPage {
   protected readonly facade = inject(BookingFacade);
   private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
   protected readonly confirmed = BookingStatus.CONFIRMED;
   protected readonly columns = ['id', 'date', 'court', 'client', 'status', 'totalPrice', 'actions'];
 
@@ -143,18 +159,36 @@ export class BookingListPage {
     });
   }
 
-  protected openCreate(): void {
-    // TODO: on close with a request -> facade.createBooking(request); snackbar on 409 — see docs/api.md#bookings--apiv1bookings
-    this.dialog.open(BookingFormDialog);
-  }
-
   protected openReschedule(booking: Booking): void {
-    // TODO: on close with a request -> facade.rescheduleBooking(booking.id, request) — see docs/api.md#bookings--apiv1bookings
-    this.dialog.open(BookingFormDialog, { data: booking });
+    this.dialog
+      .open<RescheduleBookingDialog, Booking, Booking>(RescheduleBookingDialog, { data: booking })
+      .afterClosed()
+      .subscribe((moved) => {
+        if (moved) {
+          this.snackBar.open('Reserva reprogramada.', 'OK', SNACK_DURATION);
+        }
+      });
   }
 
+  /** What a cancelled row gave back, for its status tooltip; empty when nothing was refunded. */
+  protected refundTip(booking: Booking): string {
+    return booking.refund ? `Reembolsada: ${refundSummary(booking.refund)}` : '';
+  }
+
+  /**
+   * The facade shows the cancelled booking of the response, whose refund the snackbar tells; a rejected cancel
+   * means the list is stale, so it is reloaded.
+   */
   protected cancel(booking: Booking): void {
-    // TODO: confirm dialog + snackbar (DELETE soft-cancels) — see docs/api.md#bookings--apiv1bookings
-    void this.facade.cancelBooking(booking.id);
+    const dialogRef = this.dialog.open<CancelBookingDialog, Booking, Booking>(CancelBookingDialog, {
+      data: booking,
+    });
+    dialogRef.afterClosed().subscribe((cancelled) => {
+      if (cancelled) {
+        this.snackBar.open(cancelledMessage(cancelled.refund), 'OK', SNACK_DURATION);
+      } else if (dialogRef.componentInstance?.failed?.()) {
+        void this.facade.listBookings(this.facade.filters());
+      }
+    });
   }
 }

@@ -30,6 +30,9 @@ import org.junit.jupiter.api.Test;
 
 class GetCourtDayAvailabilityUseCaseTest {
 
+    /** The active club. */
+    private static final Long CLUB = 10L;
+
     private final CourtRepository courts = mock(CourtRepository.class);
     private final ScheduleRepository schedules = mock(ScheduleRepository.class);
     private final CourtDaySlotCalculator calculator = mock(CourtDaySlotCalculator.class);
@@ -40,13 +43,13 @@ class GetCourtDayAvailabilityUseCaseTest {
     void returnsTheCourtDayGridWithEachSlotFlagged() {
         Court court = court(3L, true);
         Schedule schedule = schedule(court, 60, "16.00", hours(DayOfWeek.MONDAY, "08:00", "10:00"));
-        when(courts.findById(3L)).thenReturn(Optional.of(court));
+        when(courts.findByIdAndClubId(3L, CLUB)).thenReturn(Optional.of(court));
         when(schedules.findByCourtId(3L)).thenReturn(Optional.of(schedule));
         when(calculator.slotsOf(schedule, MONDAY)).thenReturn(List.of(
                 new DaySlot(LocalTime.of(8, 0), LocalTime.of(9, 0), true),
                 new DaySlot(LocalTime.of(9, 0), LocalTime.of(10, 0), false)));
 
-        assertThat(useCase.execute(3L, MONDAY, Role.CLIENT)).isEqualTo(new CourtDayAvailabilityResponse(
+        assertThat(useCase.execute(CLUB, 3L, MONDAY, Role.CLIENT)).isEqualTo(new CourtDayAvailabilityResponse(
                 3L, "Court 3", MONDAY, List.of(
                         new CourtSlotResponse(LocalTime.of(8, 0), LocalTime.of(9, 0), true),
                         new CourtSlotResponse(LocalTime.of(9, 0), LocalTime.of(10, 0), false))));
@@ -54,26 +57,26 @@ class GetCourtDayAvailabilityUseCaseTest {
 
     @Test
     void aCourtWithoutScheduleHasNoSlots() {
-        when(courts.findById(3L)).thenReturn(Optional.of(court(3L, true)));
+        when(courts.findByIdAndClubId(3L, CLUB)).thenReturn(Optional.of(court(3L, true)));
         when(schedules.findByCourtId(3L)).thenReturn(Optional.empty());
 
-        assertThat(useCase.execute(3L, MONDAY, Role.CLIENT).slots()).isEmpty();
+        assertThat(useCase.execute(CLUB, 3L, MONDAY, Role.CLIENT).slots()).isEmpty();
         verify(calculator, never()).slotsOf(any(), any());
     }
 
     @Test
     void aMissingCourtIsNotFound() {
-        when(courts.findById(9L)).thenReturn(Optional.empty());
+        when(courts.findByIdAndClubId(9L, CLUB)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> useCase.execute(9L, MONDAY, Role.OWNER))
+        assertThatThrownBy(() -> useCase.execute(CLUB, 9L, MONDAY, Role.OWNER))
                 .isInstanceOf(NotFoundException.class).hasMessage("Court 9 not found");
     }
 
     @Test
     void aClientNeverGetsSlotsOfAnInactiveCourt() {
-        when(courts.findById(3L)).thenReturn(Optional.of(court(3L, false)));
+        when(courts.findByIdAndClubId(3L, CLUB)).thenReturn(Optional.of(court(3L, false)));
 
-        assertThatThrownBy(() -> useCase.execute(3L, MONDAY, Role.CLIENT))
+        assertThatThrownBy(() -> useCase.execute(CLUB, 3L, MONDAY, Role.CLIENT))
                 .isInstanceOf(NotFoundException.class).hasMessage("Court 3 not found");
         verify(calculator, never()).slotsOf(any(), any());
     }
@@ -82,11 +85,11 @@ class GetCourtDayAvailabilityUseCaseTest {
     void anOwnerSeesTheGridOfAnInactiveCourt() {
         Court court = court(3L, false);
         Schedule schedule = schedule(court, 60, "16.00", hours(DayOfWeek.MONDAY, "08:00", "09:00"));
-        when(courts.findById(3L)).thenReturn(Optional.of(court));
+        when(courts.findByIdAndClubId(3L, CLUB)).thenReturn(Optional.of(court));
         when(schedules.findByCourtId(3L)).thenReturn(Optional.of(schedule));
         when(calculator.slotsOf(schedule, MONDAY))
                 .thenReturn(List.of(new DaySlot(LocalTime.of(8, 0), LocalTime.of(9, 0), true)));
 
-        assertThat(useCase.execute(3L, MONDAY, Role.OWNER).slots()).hasSize(1);
+        assertThat(useCase.execute(CLUB, 3L, MONDAY, Role.OWNER).slots()).hasSize(1);
     }
 }

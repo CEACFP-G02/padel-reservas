@@ -93,7 +93,7 @@ describe('ClientFormDialog', () => {
         phone: null,
         active: true,
       };
-      facade.createClient.mockResolvedValue(created);
+      facade.createClient.mockResolvedValue({ client: created, existingAccount: false });
       await fill('name', '  Carla Ruiz ');
       await fill('email', ' carla@padel.test ');
       await fill('password', 's3cret-pass');
@@ -104,7 +104,18 @@ describe('ClientFormDialog', () => {
         email: 'carla@padel.test',
         password: 's3cret-pass',
       });
-      expect(dialogRef.close).toHaveBeenCalledWith(created);
+      expect(dialogRef.close).toHaveBeenCalledWith({ client: created, existingAccount: false });
+    });
+
+    it('closes telling the list when the email already had an account', async () => {
+      const existing: Client = { ...ana, active: false };
+      facade.createClient.mockResolvedValue({ client: existing, existingAccount: true });
+      await fill('name', 'Ana Nueva');
+      await fill('email', 'ana@padel.test');
+      await fill('password', 's3cret-pass');
+      await save();
+
+      expect(dialogRef.close).toHaveBeenCalledWith({ client: existing, existingAccount: true });
     });
 
     it('shows a duplicate email (409) on the email field and stays open', async () => {
@@ -178,7 +189,7 @@ describe('ClientFormDialog', () => {
         phone: '',
         active: true,
       });
-      expect(dialogRef.close).toHaveBeenCalledWith(saved);
+      expect(dialogRef.close).toHaveBeenCalledWith({ client: saved, existingAccount: false });
     });
 
     it('closes without saving when nothing changed', async () => {

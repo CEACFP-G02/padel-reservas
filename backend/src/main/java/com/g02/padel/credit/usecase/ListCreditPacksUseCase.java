@@ -7,7 +7,7 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** UC (owner): list the credit packs, by size. */
+/** UC: list the credit packs of a club, by size. */
 @Service
 public class ListCreditPacksUseCase {
 
@@ -18,8 +18,8 @@ public class ListCreditPacksUseCase {
     }
 
     @Transactional(readOnly = true)
-    public List<CreditPackResponse> execute() {
-        return creditPackRepository.findAllByOrderBySizeAsc().stream()
+    public List<CreditPackResponse> execute(Long clubId) {
+        return creditPackRepository.findByClubIdOrderBySizeAsc(clubId).stream()
                 .map(CreditPackMapper::toResponse)
                 .toList();
     }

@@ -1,13 +1,17 @@
 import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatSelectModule } from '@angular/material/select';
 
+import { LineChart } from '../../../shared/ui/line-chart/line-chart';
+import { CourtFacade } from '../../court/court.facade';
 import { DashboardFacade } from '../dashboard.facade';
 
-/** OWNER landing page: today's KPIs as stat tiles. */
+/** OWNER landing page: today's KPIs as stat tiles, then this month's and the last 24 months' occupancy. */
 @Component({
   selector: 'app-dashboard-page',
   imports: [
@@ -15,6 +19,9 @@ import { DashboardFacade } from '../dashboard.facade';
     MatButtonModule,
     MatIconModule,
     MatProgressBarModule,
+    MatFormFieldModule,
+    MatSelectModule,
+    LineChart,
     CurrencyPipe,
     DecimalPipe,
     DatePipe,
@@ -102,6 +109,68 @@ import { DashboardFacade } from '../dashboard.facade';
         </mat-card>
       </div>
     }
+
+    <section class="charts" aria-label="Ocupación">
+      <div class="charts-header">
+        <h2>Ocupación</h2>
+        <span class="spacer"></span>
+        <mat-form-field subscriptSizing="dynamic" class="court-filter">
+          <mat-label>Pista</mat-label>
+          <mat-select
+            data-testid="court-filter"
+            [value]="facade.courtFilter() ?? allCourts"
+            (valueChange)="filterBy($event)"
+          >
+            @for (option of courtOptions(); track option.id) {
+              <mat-option [value]="option.id">{{ option.name }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      </div>
+
+      @if (facade.chartError(); as error) {
+        <div class="error" role="alert" data-testid="chart-error">
+          <mat-icon>error_outline</mat-icon>
+          <span>{{ error }}</span>
+          <span class="spacer"></span>
+          <button matButton (click)="loadCharts()" data-testid="chart-retry">Reintentar</button>
+        </div>
+      }
+
+      <div class="chart-grid">
+        <mat-card appearance="outlined" class="chart-card">
+          <mat-card-content>
+            <h3 data-testid="month-title">Ocupación de este mes</h3>
+            <p class="muted chart-subtitle" data-testid="month-subtitle">
+              {{
+                facade.monthAverage() === null
+                  ? 'Sin turnos disponibles este mes'
+                  : 'Media del mes: ' + facade.monthAverage() + ' %'
+              }}
+            </p>
+            @if (facade.monthSeries(); as series) {
+              <app-line-chart [data]="series" yFormat="percent" />
+            } @else if (facade.loadingCharts()) {
+              <div class="skeleton chart-skeleton" data-testid="chart-skeleton"></div>
+            }
+          </mat-card-content>
+        </mat-card>
+
+        <mat-card appearance="outlined" class="chart-card">
+          <mat-card-content>
+            <h3 data-testid="history-title">Evolución de la ocupación · últimos 24 meses</h3>
+            <p class="muted chart-subtitle" data-testid="history-subtitle">
+              {{ historySubtitle() }}
+            </p>
+            @if (facade.historySeries(); as series) {
+              <app-line-chart [data]="series" yFormat="percent" />
+            } @else if (facade.loadingCharts()) {
+              <div class="skeleton chart-skeleton" data-testid="chart-skeleton"></div>
+            }
+          </mat-card-content>
+        </mat-card>
+      </div>
+    </section>
   `,
   styles: `
     .date {
@@ -163,17 +232,80 @@ import { DashboardFacade } from '../dashboard.facade';
       height: 148px;
       border-radius: var(--app-radius);
     }
+    .charts {
+      margin-top: var(--app-space-4);
+    }
+    .charts-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--app-space-1);
+      margin-bottom: var(--app-space-2);
+    }
+    .charts-header h2 {
+      margin: 0;
+    }
+    .court-filter {
+      width: 220px;
+    }
+    .chart-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+      gap: var(--app-space-2);
+    }
+    .chart-card {
+      box-shadow: var(--app-shadow);
+    }
+    .chart-card h3 {
+      margin: 0;
+      font: var(--mat-sys-title-medium);
+      font-weight: 600;
+    }
+    .chart-subtitle {
+      margin: 4px 0 var(--app-space-2);
+    }
+    .chart-skeleton {
+      height: 240px;
+    }
   `,
 })
 export class DashboardPage {
   protected readonly facade = inject(DashboardFacade);
+  private readonly courts = inject(CourtFacade);
   protected readonly skeletons = [1, 2, 3, 4, 5];
 
+  /** Value of "Todas las pistas" (mat-select shows nothing for a null value). */
+  protected readonly allCourts = 'all';
+
+  /** "Todas las pistas" and every active court. */
+  protected readonly courtOptions = computed(() => [
+    { id: this.allCourts as number | 'all', name: 'Todas las pistas' },
+    ...this.courts.activeCourts().map((court) => ({ id: court.id, name: court.name })),
+  ]);
+
+  protected readonly historySubtitle = computed(() => {
+    const best = this.facade.bestMonth();
+    const worst = this.facade.worstMonth();
+    return best && worst
+      ? `Mejor mes: ${best.label} (${best.occupancy} %) · Peor mes: ${worst.label} (${worst.occupancy} %)`
+      : 'Todavía no hay meses completos';
+  });
+
   constructor() {
+    void this.courts.listCourts({ active: true, size: 100 });
     this.load();
+    this.loadCharts();
   }
 
   protected load(): void {
     void this.facade.getDashboardSummary();
+  }
+
+  protected loadCharts(): void {
+    void this.facade.loadOccupancyCharts();
+  }
+
+  protected filterBy(value: number | 'all'): void {
+    void this.facade.setCourtFilter(value === this.allCourts ? null : value);
   }
 }

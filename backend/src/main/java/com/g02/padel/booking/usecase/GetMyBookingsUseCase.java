@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 
-/** UC (client): list the authenticated user's own bookings. */
+/** UC (client): list the authenticated user's own bookings in a club. */
 @Service
 public class GetMyBookingsUseCase {
 
@@ -28,12 +28,12 @@ public class GetMyBookingsUseCase {
     }
 
     @Transactional(readOnly = true)
-    public Page<BookingResponse> execute(String requesterEmail, BookingStatus status, LocalDate from, LocalDate to,
-                                         Pageable pageable) {
+    public Page<BookingResponse> execute(Long clubId, String requesterEmail, BookingStatus status, LocalDate from,
+                                         LocalDate to, Pageable pageable) {
         User user = userRepository.findByEmail(requesterEmail)
                 .orElseThrow(() -> NotFoundException.of("User", requesterEmail));
         return bookingRepository
-                .findAll(BookingSpecifications.filter(user.getId(), null, status, from, to),
+                .findAll(BookingSpecifications.filter(clubId, user.getId(), null, status, from, to),
                         BookingSpecifications.withDefaultSort(pageable))
                 .map(BookingMapper::toResponse);
     }

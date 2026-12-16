@@ -31,12 +31,12 @@ export interface AddPaymentMethodRequest {
   holder: string;
 }
 
-export type CreditTransactionType = 'PURCHASE' | 'CONSUMPTION';
+export type CreditTransactionType = 'PURCHASE' | 'CONSUMPTION' | 'REFUND';
 
 export interface CreditTransaction {
   id: number;
   type: CreditTransactionType;
-  /** Positive for a purchase, negative for a consumption. */
+  /** Positive for a purchase or a refund, negative for a consumption. */
   credits: number;
   amount: number | null;
   packSize: number | null;

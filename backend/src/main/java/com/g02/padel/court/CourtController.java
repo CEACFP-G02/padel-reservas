@@ -1,5 +1,6 @@
 package com.g02.padel.court;
 
+import com.g02.padel.club.ActiveClub;
 import com.g02.padel.court.dto.CourtRequest;
 import com.g02.padel.court.dto.CourtResponse;
 import com.g02.padel.court.dto.UpdateCourtRequest;
@@ -48,36 +49,38 @@ public class CourtController {
     }
 
     @GetMapping
-    public PageResponse<CourtResponse> list(@RequestParam(required = false) CourtType type,
+    public PageResponse<CourtResponse> list(ActiveClub club,
+                                            @RequestParam(required = false) CourtType type,
                                             @RequestParam(required = false) Boolean active,
                                             @PageableDefault(size = 20, sort = "id") Pageable pageable,
                                             Authentication authentication) {
-        return PageResponse.of(listCourts.execute(type, active, CurrentRole.of(authentication), pageable));
+        return PageResponse.of(listCourts.execute(club.id(), type, active, CurrentRole.of(authentication), pageable));
     }
 
     @GetMapping("/{id}")
-    public CourtResponse get(@PathVariable Long id, Authentication authentication) {
-        return getCourt.execute(id, CurrentRole.of(authentication));
+    public CourtResponse get(ActiveClub club, @PathVariable Long id, Authentication authentication) {
+        return getCourt.execute(club.id(), id, CurrentRole.of(authentication));
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasRole('OWNER')")
-    public CourtResponse create(@Valid @RequestBody CourtRequest request) {
-        return createCourt.execute(request);
+    public CourtResponse create(ActiveClub club, @Valid @RequestBody CourtRequest request) {
+        return createCourt.execute(club.id(), request);
     }
 
     @PatchMapping("/{id}")
     @PreAuthorize("hasRole('OWNER')")
-    public CourtResponse update(@PathVariable Long id, @Valid @RequestBody UpdateCourtRequest request) {
-        return updateCourt.execute(id, request);
+    public CourtResponse update(ActiveClub club, @PathVariable Long id,
+                                @Valid @RequestBody UpdateCourtRequest request) {
+        return updateCourt.execute(club.id(), id, request);
     }
 
     /** Soft delete: the court is deactivated, its bookings are kept. */
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("hasRole('OWNER')")
-    public void deactivate(@PathVariable Long id) {
-        deactivateCourt.execute(id);
+    public void deactivate(ActiveClub club, @PathVariable Long id) {
+        deactivateCourt.execute(club.id(), id);
     }
 }

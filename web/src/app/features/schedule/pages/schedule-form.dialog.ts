@@ -1,4 +1,5 @@
-import { Component, PendingTasks, inject, signal } from '@angular/core';
+import { Component, PendingTasks, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import {
   AbstractControl,
   FormArray,
@@ -25,17 +26,21 @@ import {
   WeekdayHours,
 } from '../../../shared/models';
 import { DAYS, DAY_LABELS } from '../schedule-labels';
-import { RangeDraft, SLOT_MINUTES_MAX, SLOT_MINUTES_MIN, rangeErrors } from '../schedule-rules';
 import {
-  SCHEDULE_FIELD_MESSAGES,
-  ScheduleError,
-  ScheduleFacade,
-  ScheduleField,
-} from '../schedule.facade';
+  RangeDraft,
+  SLOT_MINUTES_MAX,
+  SLOT_MINUTES_MIN,
+  applyDayToWeek,
+  rangeErrors,
+} from '../schedule-rules';
+import { SchedulesFacade } from '../../schedules/schedules.facade';
+import { SCHEDULE_FIELD_MESSAGES, ScheduleError, ScheduleField } from '../schedule.facade';
 
 export interface ScheduleFormDialogData {
-  courtId: number;
-  /** Current schedule, or null when the court has none yet. */
+  /** The court whose week is saved; null edits the weekly template, which is returned without saving. */
+  courtId: number | null;
+  courtName?: string;
+  /** Current schedule (or template), or null when there is none yet. */
   schedule: Schedule | null;
 }
 
@@ -56,9 +61,10 @@ const atMostTwoDecimals: ValidatorFn = (control: AbstractControl<number | null>)
 };
 
 /**
- * Edits a court's whole weekly schedule (slot length, slot price and opening ranges) and saves it with a PUT
- * through the facade. Applies the backend rules before sending; a rejected save keeps the dialog open with the
- * API message. Closes with the saved schedule, or empty on cancel.
+ * Week editor: a court's whole weekly schedule (slot length, slot price and opening ranges), saved with a PUT
+ * through the facade, or the weekly template (no court), returned as is. Applies the backend rules before
+ * sending; a rejected save keeps the dialog open with the API message. Closes with the schedule, or empty on
+ * cancel.
  */
 @Component({
   selector: 'app-schedule-form-dialog',
@@ -72,7 +78,7 @@ const atMostTwoDecimals: ValidatorFn = (control: AbstractControl<number | null>)
     MatIconModule,
   ],
   template: `
-    <h2 mat-dialog-title>{{ data.schedule ? 'Editar horario' : 'Crear horario' }}</h2>
+    <h2 mat-dialog-title>{{ title }}</h2>
     <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
       <mat-dialog-content>
         <div class="row">
@@ -145,6 +151,31 @@ const atMostTwoDecimals: ValidatorFn = (control: AbstractControl<number | null>)
           <mat-icon>add</mat-icon> Añadir tramo
         </button>
 
+        <div class="apply-all">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-label>Día de referencia</mat-label>
+            <mat-select [formControl]="applySource" data-testid="apply-source">
+              @for (day of days; track day) {
+                <mat-option [value]="day">{{ dayLabels[day] }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <button
+            matButton="tonal"
+            type="button"
+            data-testid="apply-all"
+            [disabled]="!canApplyToAll()"
+            (click)="applyToAll()"
+          >
+            <mat-icon>content_copy</mat-icon> Aplicar a todos los días
+          </button>
+        </div>
+        @if (applied(); as day) {
+          <p class="hint" role="status" data-testid="apply-done">
+            Tramos del {{ day }} aplicados a todos los días. Puedes ajustar cada día por separado.
+          </p>
+        }
+
         @if (failure(); as message) {
           <p class="failure" role="alert" data-testid="form-error">{{ message }}</p>
         }
@@ -171,6 +202,15 @@ const atMostTwoDecimals: ValidatorFn = (control: AbstractControl<number | null>)
     h3 {
       margin: 8px 0 0;
     }
+    .apply-all {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 12px;
+      border-radius: var(--app-radius-sm);
+      background: var(--mat-sys-surface-container-low);
+    }
     .hint {
       color: var(--mat-sys-on-surface-variant);
       margin: 0;
@@ -182,13 +222,17 @@ const atMostTwoDecimals: ValidatorFn = (control: AbstractControl<number | null>)
   `,
 })
 export class ScheduleFormDialog {
-  private readonly facade = inject(ScheduleFacade);
+  private readonly facade = inject(SchedulesFacade);
   private readonly pendingTasks = inject(PendingTasks);
   protected readonly dialogRef = inject(MatDialogRef<ScheduleFormDialog, Schedule>);
   protected readonly data = inject<ScheduleFormDialogData>(MAT_DIALOG_DATA);
   protected readonly days = DAYS;
   protected readonly dayLabels = DAY_LABELS;
   protected readonly fieldMessages = SCHEDULE_FIELD_MESSAGES;
+  protected readonly title =
+    this.data.courtId === null
+      ? 'Plantilla semanal'
+      : `${this.data.schedule ? 'Editar horario' : 'Crear horario'}${this.data.courtName ? ` · ${this.data.courtName}` : ''}`;
 
   protected readonly saving = signal(false);
   protected readonly submitted = signal(false);
@@ -215,6 +259,22 @@ export class ScheduleFormDialog {
     { validators: (group) => this.validateRanges(group) },
   );
 
+  /** The day whose ranges "Aplicar a todos los días" copies to the whole week. */
+  protected readonly applySource = new FormControl<DayOfWeek>(
+    this.data.schedule?.weekdays[0]?.day ?? 'MONDAY',
+    { nonNullable: true },
+  );
+  protected readonly applied = signal<string | null>(null);
+  private readonly rangesValue = toSignal(this.form.controls.ranges.valueChanges, {
+    initialValue: this.form.controls.ranges.value,
+  });
+  private readonly sourceDay = toSignal(this.applySource.valueChanges, {
+    initialValue: this.applySource.value,
+  });
+  protected readonly canApplyToAll = computed(() =>
+    this.rangesValue().some((range) => range.day === this.sourceDay()),
+  );
+
   protected get ranges(): FormArray<RangeGroup> {
     return this.form.controls.ranges;
   }
@@ -225,6 +285,15 @@ export class ScheduleFormDialog {
 
   protected removeRange(index: number): void {
     this.ranges.removeAt(index);
+  }
+
+  /** Copies the reference day's ranges to every weekday; each day stays editable afterwards. */
+  protected applyToAll(): void {
+    const source = this.applySource.value;
+    const week = applyDayToWeek(this.ranges.getRawValue() as RangeDraft[], source);
+    this.ranges.clear();
+    week.forEach((range) => this.ranges.push(this.rangeGroup(range)));
+    this.applied.set(DAY_LABELS[source].toLowerCase());
   }
 
   protected rangeError(index: number): string | null {
@@ -238,11 +307,16 @@ export class ScheduleFormDialog {
       return;
     }
 
+    if (this.data.courtId === null) {
+      this.dialogRef.close(this.request());
+      return;
+    }
+
     this.saving.set(true);
     this.failure.set(null);
     const done = this.pendingTasks.add();
     try {
-      this.dialogRef.close(await this.facade.updateSchedule(this.data.courtId, this.request()));
+      this.dialogRef.close(await this.facade.saveWeek(this.data.courtId, this.request()));
     } catch (error) {
       this.show(
         error instanceof ScheduleError
@@ -255,7 +329,7 @@ export class ScheduleFormDialog {
     }
   }
 
-  private rangeGroup(range?: WeekdayHours): RangeGroup {
+  private rangeGroup(range?: RangeDraft): RangeGroup {
     return this.fb.group({
       day: this.fb.control<DayOfWeek | null>(range?.day ?? null),
       open: this.fb.control<IsoTime | null>(range?.open ?? null),

@@ -130,7 +130,7 @@ describe('ClientListPage', () => {
 
   it('opens the client modal empty to create, then confirms and refreshes', async () => {
     const element = render();
-    dialogClosingWith({ ...ana, id: 44, name: 'Carla Ruiz' });
+    dialogClosingWith({ client: { ...ana, id: 44, name: 'Carla Ruiz' }, existingAccount: false });
 
     click(element.querySelector('[data-testid="create"]'));
     await flush();
@@ -147,9 +147,39 @@ describe('ClientListPage', () => {
     expect(facade.refresh).toHaveBeenCalled();
   });
 
+  it('explains that an existing account was added to this club without changing its data', async () => {
+    const element = render();
+    dialogClosingWith({ client: ana, existingAccount: true });
+
+    click(element.querySelector('[data-testid="create"]'));
+    await flush();
+
+    expect(snackBar.open).toHaveBeenCalledWith(
+      'Ya existía una cuenta con ese email: se ha añadido a este club sin cambiar sus datos.',
+      'OK',
+      expect.anything(),
+    );
+    expect(facade.refresh).toHaveBeenCalled();
+  });
+
+  it('warns when the existing account added to this club is inactive', async () => {
+    const element = render();
+    dialogClosingWith({ client: { ...ana, active: false }, existingAccount: true });
+
+    click(element.querySelector('[data-testid="create"]'));
+    await flush();
+
+    expect(snackBar.open).toHaveBeenCalledWith(
+      'Ya existía una cuenta con ese email: se ha añadido a este club sin cambiar sus datos. ' +
+        'La cuenta está desactivada: actívala para que pueda iniciar sesión.',
+      'OK',
+      expect.anything(),
+    );
+  });
+
   it('opens the same modal with the client to edit', async () => {
     const element = render();
-    dialogClosingWith({ ...ana, phone: '611' });
+    dialogClosingWith({ client: { ...ana, phone: '611' }, existingAccount: false });
 
     click(rowButton(element, 0, 'edit'));
     await flush();
@@ -189,6 +219,7 @@ describe('ClientListPage', () => {
       expect.objectContaining({
         data: expect.objectContaining({
           title: 'Dar de baja al cliente',
+          message: expect.stringContaining('«Ana López» dejará de ser cliente de este club.'),
           confirmLabel: 'Dar de baja',
         }),
       }),

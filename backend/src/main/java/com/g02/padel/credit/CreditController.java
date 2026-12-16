@@ -1,5 +1,6 @@
 package com.g02.padel.credit;
 
+import com.g02.padel.club.ActiveClub;
 import com.g02.padel.credit.dto.CreditBalanceResponse;
 import com.g02.padel.credit.dto.CreditTransactionResponse;
 import com.g02.padel.credit.dto.PurchaseCreditsRequest;
@@ -40,19 +41,19 @@ public class CreditController {
 
     @PostMapping("/purchases")
     @ResponseStatus(HttpStatus.CREATED)
-    public PurchaseResponse purchase(Authentication authentication,
+    public PurchaseResponse purchase(ActiveClub club, Authentication authentication,
                                      @Valid @RequestBody PurchaseCreditsRequest request) {
-        return purchaseCredits.execute(authentication.getName(), request);
+        return purchaseCredits.execute(club.id(), authentication.getName(), request);
     }
 
     @GetMapping("/balance")
-    public CreditBalanceResponse balance(Authentication authentication) {
-        return getBalance.execute(authentication.getName());
+    public CreditBalanceResponse balance(ActiveClub club, Authentication authentication) {
+        return getBalance.execute(club.id(), authentication.getName());
     }
 
     @GetMapping("/transactions")
-    public PageResponse<CreditTransactionResponse> transactions(Authentication authentication,
+    public PageResponse<CreditTransactionResponse> transactions(ActiveClub club, Authentication authentication,
                                                                 @PageableDefault(size = 20) Pageable pageable) {
-        return PageResponse.of(listTransactions.execute(authentication.getName(), pageable));
+        return PageResponse.of(listTransactions.execute(club.id(), authentication.getName(), pageable));
     }
 }

@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import {
+  CurrentUser,
   LoginRequest,
   LoginResponse,
   RefreshTokenRequest,
@@ -26,8 +27,8 @@ export class AuthApi {
     return this.http.post<LoginResponse>(`${this.baseUrl}/login`, body);
   }
 
-  me(): Observable<User> {
-    return this.http.get<User>(`${this.baseUrl}/me`);
+  me(): Observable<CurrentUser> {
+    return this.http.get<CurrentUser>(`${this.baseUrl}/me`);
   }
 
   refresh(body: RefreshTokenRequest): Observable<RefreshTokenResponse> {

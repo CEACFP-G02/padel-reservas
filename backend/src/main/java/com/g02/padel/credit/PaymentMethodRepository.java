@@ -12,4 +12,7 @@ public interface PaymentMethodRepository extends JpaRepository<PaymentMethod, Lo
     Optional<PaymentMethod> findByIdAndUserIdAndActiveTrue(Long id, Long userId);
 
     boolean existsByUserIdAndActiveTrue(Long userId);
+
+    /** Whether the user ever saved a card, removed ones included. */
+    boolean existsByUserId(Long userId);
 }

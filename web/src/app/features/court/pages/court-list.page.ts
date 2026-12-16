@@ -76,7 +76,7 @@ const SNACK_DURATION = { duration: 4000 };
           <td mat-cell *matCellDef="let court">
             <a
               matIconButton
-              [routerLink]="['/courts', court.id, 'schedule']"
+              routerLink="/schedules"
               data-testid="schedule"
               aria-label="Horario"
               matTooltip="Horario"

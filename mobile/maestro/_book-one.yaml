@@ -1,0 +1,32 @@
+# Subflow: books the first free slot of SEARCH_DAY_LABEL with one court, paying with credits or the default card.
+appId: com.g02.padelreservas
+---
+- runFlow:
+    file: _search.yaml
+    env:
+      DAY_LABEL: ${SEARCH_DAY_LABEL}
+      MONTHS_AHEAD: ${SEARCH_MONTHS_AHEAD}
+      COURTS: "1"
+- scrollUntilVisible:
+    element: "\\d\\d:\\d\\d – \\d\\d:\\d\\d.*"
+- tapOn: "\\d\\d:\\d\\d – \\d\\d:\\d\\d.*"
+- runFlow:
+    when:
+      notVisible: "Reservar .+"
+    commands:
+      # Court rows read "<name> <kind> · Cubierta|Exterior"; centre the first one clear of the checkout bar.
+      - scrollUntilVisible:
+          element: ".+ · (Cubierta|Exterior)"
+          centerElement: true
+      - tapOn:
+          text: ".+ · (Cubierta|Exterior)"
+          index: 0
+- tapOn: "Reservar .+"
+- extendedWaitUntil:
+    visible: "Confirma tu reserva"
+    timeout: 10000
+- tapOn: "Confirmar reserva"
+- extendedWaitUntil:
+    visible: "¡Pista reservada!"
+    timeout: 30000
+- tapOn: "Aceptar"

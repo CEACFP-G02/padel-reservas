@@ -1,4 +1,5 @@
 import { DayOfWeek, IsoTime } from '../../shared/models';
+import { DAYS } from './schedule-labels';
 
 export const SLOT_MINUTES_MIN = 30;
 export const SLOT_MINUTES_MAX = 240;
@@ -51,4 +52,18 @@ export function rangeErrors(ranges: RangeDraft[], slotMinutes: number | null): (
     }
   }
   return errors;
+}
+
+/**
+ * Copies the ranges of `source` (by opening time) to every weekday, Monday to Sunday, replacing the other days'
+ * ranges. Unchanged when `source` has no ranges.
+ */
+export function applyDayToWeek(ranges: RangeDraft[], source: DayOfWeek): RangeDraft[] {
+  const template = ranges
+    .filter((range) => range.day === source)
+    .sort((a, b) => (a.open ?? '').localeCompare(b.open ?? ''));
+  if (!template.length) {
+    return ranges;
+  }
+  return DAYS.flatMap((day) => template.map(({ open, close }) => ({ day, open, close })));
 }

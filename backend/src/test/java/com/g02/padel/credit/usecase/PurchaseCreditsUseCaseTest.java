@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.g02.padel.credit.CreditPack;
 import com.g02.padel.credit.CreditPackRepository;
 import com.g02.padel.credit.CreditTransaction;
 import com.g02.padel.credit.CreditTransactionRepository;
@@ -41,6 +42,9 @@ import org.mockito.ArgumentCaptor;
 
 class PurchaseCreditsUseCaseTest {
 
+    /** The active club. */
+    private static final Long CLUB = 10L;
+
     private static final Instant NOW = Instant.parse("2026-06-08T10:15:00Z");
     private static final PurchaseCreditsRequest REQUEST = new PurchaseCreditsRequest(2L, 7L);
 
@@ -52,13 +56,14 @@ class PurchaseCreditsUseCaseTest {
     private final PurchaseCreditsUseCase useCase = new PurchaseCreditsUseCase(packs, methods, transactions, users,
             gateway, Clock.fixed(NOW, ZoneId.of("Europe/Madrid")));
 
+    private final CreditPack tenPack = pack(2L, 10, "140.00");
     private final User ana = client(42L, CLIENT_EMAIL);
     private final PaymentMethod card = method(7L, ana, "4242", true);
 
     @BeforeEach
     void setUp() {
         when(users.findByEmail(CLIENT_EMAIL)).thenReturn(Optional.of(ana));
-        when(packs.findById(2L)).thenReturn(Optional.of(pack(2L, 10, "140.00")));
+        when(packs.findByIdAndClubId(2L, CLUB)).thenReturn(Optional.of(tenPack));
         when(methods.findByIdAndUserIdAndActiveTrue(7L, 42L)).thenReturn(Optional.of(card));
         when(transactions.save(any(CreditTransaction.class))).thenAnswer(invocation -> {
             CreditTransaction saved = invocation.getArgument(0);
@@ -71,14 +76,15 @@ class PurchaseCreditsUseCaseTest {
     void chargesThePackPriceAndAddsItsCreditsWithAnAuditablePurchase() {
         when(gateway.charge("tok_mock_7", new BigDecimal("140.00")))
                 .thenReturn(new ChargeResult(ChargeStatus.APPROVED, "ch_mock_1"));
-        when(transactions.sumCreditsByUserId(42L)).thenReturn(15L);
+        when(transactions.sumCreditsByUserIdAndClubId(42L, CLUB)).thenReturn(15L);
 
-        PurchaseResponse response = useCase.execute(CLIENT_EMAIL, REQUEST);
+        PurchaseResponse response = useCase.execute(CLUB, CLIENT_EMAIL, REQUEST);
 
         ArgumentCaptor<CreditTransaction> saved = ArgumentCaptor.forClass(CreditTransaction.class);
         verify(transactions).save(saved.capture());
         CreditTransaction purchase = saved.getValue();
         assertThat(purchase.getUser()).isSameAs(ana);
+        assertThat(purchase.getClub()).isSameAs(tenPack.getClub());
         assertThat(purchase.getType()).isEqualTo(CreditTransactionType.PURCHASE);
         assertThat(purchase.getCredits()).isEqualTo(10);
         assertThat(purchase.getAmount()).isEqualByComparingTo("140.00");
@@ -96,7 +102,7 @@ class PurchaseCreditsUseCaseTest {
         when(gateway.charge("tok_mock_7", new BigDecimal("140.00")))
                 .thenReturn(new ChargeResult(ChargeStatus.DECLINED, "ch_mock_2"));
 
-        assertThatThrownBy(() -> useCase.execute(CLIENT_EMAIL, REQUEST))
+        assertThatThrownBy(() -> useCase.execute(CLUB, CLIENT_EMAIL, REQUEST))
                 .isInstanceOf(PaymentDeclinedException.class)
                 .hasMessage("Payment declined: no credits were added");
         verify(transactions, never()).save(any(CreditTransaction.class));
@@ -104,10 +110,10 @@ class PurchaseCreditsUseCaseTest {
 
     @Test
     void aFreePackIsNotChargedAndStillAddsItsCredits() {
-        when(packs.findById(1L)).thenReturn(Optional.of(pack(1L, 5, "0.00")));
-        when(transactions.sumCreditsByUserId(42L)).thenReturn(5L);
+        when(packs.findByIdAndClubId(1L, CLUB)).thenReturn(Optional.of(pack(1L, 5, "0.00")));
+        when(transactions.sumCreditsByUserIdAndClubId(42L, CLUB)).thenReturn(5L);
 
-        PurchaseResponse response = useCase.execute(CLIENT_EMAIL, new PurchaseCreditsRequest(1L, 7L));
+        PurchaseResponse response = useCase.execute(CLUB, CLIENT_EMAIL, new PurchaseCreditsRequest(1L, 7L));
 
         verifyNoInteractions(gateway);
         assertThat(response.balance()).isEqualTo(5L);
@@ -117,9 +123,9 @@ class PurchaseCreditsUseCaseTest {
 
     @Test
     void throwsNotFoundForAnUnknownPackWithoutCharging() {
-        when(packs.findById(99L)).thenReturn(Optional.empty());
+        when(packs.findByIdAndClubId(99L, CLUB)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> useCase.execute(CLIENT_EMAIL, new PurchaseCreditsRequest(99L, 7L)))
+        assertThatThrownBy(() -> useCase.execute(CLUB, CLIENT_EMAIL, new PurchaseCreditsRequest(99L, 7L)))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Credit pack 99 not found");
         verifyNoInteractions(gateway);
@@ -130,7 +136,7 @@ class PurchaseCreditsUseCaseTest {
     void throwsNotFoundForAPaymentMethodThatIsMissingRemovedOrSomeoneElsesWithoutCharging() {
         when(methods.findByIdAndUserIdAndActiveTrue(8L, 42L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> useCase.execute(CLIENT_EMAIL, new PurchaseCreditsRequest(2L, 8L)))
+        assertThatThrownBy(() -> useCase.execute(CLUB, CLIENT_EMAIL, new PurchaseCreditsRequest(2L, 8L)))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Payment method 8 not found");
         verifyNoInteractions(gateway);

@@ -2,10 +2,12 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ApplicationInitStatus } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 
 import { appConfig } from '../../app.config';
-import { Role, User } from '../../shared/models';
+import { CurrentUser, Role } from '../../shared/models';
+import { clubFixture } from '../../testing/fixtures';
+import { ActiveClubStore } from '../club/active-club.store';
 import { environment } from '../../../environments/environment';
 import { AuthFacade } from './auth.facade';
 import { provideCurrentUserOnStartup } from './current-user-on-startup';
@@ -13,18 +15,21 @@ import { writeTokens } from './token-storage';
 
 const API = environment.apiBaseUrl;
 
-const client: User = {
+const client: CurrentUser = {
   id: 1,
   name: 'Ana López',
   email: 'ana@padel.test',
   phone: null,
   role: Role.CLIENT,
+  clubs: [clubFixture({ id: 1 }), clubFixture({ id: 2, name: 'Valencia' })],
 };
 
 describe('provideCurrentUserOnStartup', () => {
   let http: HttpTestingController;
 
-  async function start(): Promise<AuthFacade> {
+  let navigate: ReturnType<typeof vi.spyOn>;
+
+  async function start(url = '/tabs/availability'): Promise<AuthFacade> {
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
@@ -34,6 +39,9 @@ describe('provideCurrentUserOnStartup', () => {
       ],
     });
     http = TestBed.inject(HttpTestingController);
+    const router = TestBed.inject(Router);
+    vi.spyOn(router, 'url', 'get').mockReturnValue(url);
+    navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
     await TestBed.inject(ApplicationInitStatus).donePromise;
     return TestBed.inject(AuthFacade);
   }
@@ -49,6 +57,39 @@ describe('provideCurrentUserOnStartup', () => {
     await Promise.resolve();
 
     expect(auth.currentUser()).toEqual(client);
+  });
+
+  it('keeps the stored active club when it is still one of theirs', async () => {
+    writeTokens({ accessToken: 'stored-access', refreshToken: 'stored-refresh' });
+    localStorage.setItem('padel.activeClubId', '2');
+    await start();
+
+    http.expectOne(`${API}/auth/me`).flush(client);
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(TestBed.inject(ActiveClubStore).activeClubId()).toBe(2);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('sends the client to choose a club when the stored one is gone and there are several', async () => {
+    writeTokens({ accessToken: 'stored-access', refreshToken: 'stored-refresh' });
+    localStorage.setItem('padel.activeClubId', '9');
+    await start('/tabs/wallet');
+
+    http.expectOne(`${API}/auth/me`).flush(client);
+
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/choose-club'));
+    expect(TestBed.inject(ActiveClubStore).activeClubId()).toBeNull();
+  });
+
+  it('does not navigate away from the screens outside the tabs', async () => {
+    writeTokens({ accessToken: 'stored-access', refreshToken: 'stored-refresh' });
+    await start('/choose-club');
+
+    http.expectOne(`${API}/auth/me`).flush(client);
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it('does not block startup on the profile request', async () => {

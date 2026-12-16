@@ -20,14 +20,16 @@ import {
   IonText,
   IonTitle,
   IonToolbar,
+  ModalController,
   ToastController,
 } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import { alertCircleOutline } from 'ionicons/icons';
 
 import { BookingStatusBadgeComponent } from '../../../shared/ui/booking-status-badge.component';
-import { formatDay, formatPrice } from '../../../shared/util/format';
+import { formatDay, formatPrice, formatTimestamp } from '../../../shared/util/format';
 import { BookingFacade } from '../booking.facade';
+import { BookingCancelledModalComponent } from '../cancelled/booking-cancelled.modal';
 import { isUpcoming, timeRange } from '../booking-time';
 
 addIcons({ alertCircleOutline });
@@ -86,6 +88,27 @@ addIcons({ alertCircleOutline });
             </ion-list>
           </ion-card-content>
         </ion-card>
+        @if (booking.refund; as refund) {
+          <ion-card data-testid="refund">
+            <ion-card-header><ion-card-subtitle>Reembolso</ion-card-subtitle></ion-card-header>
+            <ion-card-content>
+              <ion-list lines="none" class="slots">
+                <ion-item>
+                  <ion-label>Créditos devueltos</ion-label>
+                  <ion-note slot="end">{{ refund.credits }}</ion-note>
+                </ion-item>
+                <ion-item>
+                  <ion-label>Importe devuelto</ion-label>
+                  <ion-note slot="end">{{ price(refund.amount) }}</ion-note>
+                </ion-item>
+                <ion-item>
+                  <ion-label>Fecha</ion-label>
+                  <ion-note slot="end">{{ timestamp(refund.refundedAt) }}</ion-note>
+                </ion-item>
+              </ion-list>
+            </ion-card-content>
+          </ion-card>
+        }
         @if (cancellable()) {
           <ion-button
             expand="block"
@@ -133,11 +156,13 @@ export class BookingDetailPage {
   protected readonly facade = inject(BookingFacade);
   private readonly alerts = inject(AlertController);
   private readonly toasts = inject(ToastController);
+  private readonly modals = inject(ModalController);
   private readonly router = inject(Router);
   readonly id = input.required({ transform: numberAttribute });
 
   protected readonly day = formatDay;
   protected readonly price = formatPrice;
+  protected readonly timestamp = formatTimestamp;
   protected readonly range = timeRange;
   protected readonly cancellable = computed(() => {
     const booking = this.facade.selected();
@@ -164,12 +189,23 @@ export class BookingDetailPage {
       return;
     }
     if (await this.facade.cancelBooking(id)) {
-      await this.toast('Reserva cancelada.', 'success');
+      await this.showCancelled();
       void this.facade.getMyBookings({ size: 100 });
       await this.router.navigateByUrl('/tabs/bookings');
     } else {
       await this.toast(this.facade.error() ?? 'No se pudo cancelar la reserva.', 'danger');
     }
+  }
+
+  /** What the cancellation gave back, read from the cancelled booking the API answered with; closes on Aceptar. */
+  private async showCancelled(): Promise<void> {
+    const modal = await this.modals.create({
+      component: BookingCancelledModalComponent,
+      componentProps: { refund: this.facade.selected()?.refund ?? null },
+      cssClass: 'booking-cancelled-modal',
+    });
+    await modal.present();
+    await modal.onDidDismiss();
   }
 
   private async toast(message: string, color: 'success' | 'danger'): Promise<void> {

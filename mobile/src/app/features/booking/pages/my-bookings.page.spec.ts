@@ -41,6 +41,22 @@ describe('MyBookingsPage', () => {
   const rows = (element: HTMLElement, section: string) =>
     [...element.querySelectorAll(`[data-testid="${section}"] [data-testid="booking"]`)].map(textOf);
 
+  it('marks a cancelled booking with a refund as "Reembolsada" next to "Cancelada"', () => {
+    const refund = { credits: 1, amount: 0, reference: null, refundedAt: '2026-06-07T08:00:00Z' };
+    myBookings.set([
+      bookingFixture({ id: 3, date: '2026-06-10', courtName: 'Pista 2', status: BookingStatus.CANCELLED, refund }),
+      bookingFixture({ id: 4, date: '2026-06-11', courtName: 'Pista 4', status: BookingStatus.CANCELLED }),
+    ]);
+    const element = render().nativeElement as HTMLElement;
+    const items = [...element.querySelectorAll('[data-testid="booking"]')] as HTMLElement[];
+    const refunded = items.find((item) => textOf(item).includes('Pista 2'))!;
+    const notRefunded = items.find((item) => textOf(item).includes('Pista 4'))!;
+
+    expect(textOf(refunded)).toContain('Cancelada Reembolsada');
+    expect(refunded.querySelector('[data-testid="refunded"]')).not.toBeNull();
+    expect(notRefunded.querySelector('[data-testid="refunded"]')).toBeNull();
+  });
+
   it('loads the bookings each time the tab is shown', () => {
     const fixture = render();
 

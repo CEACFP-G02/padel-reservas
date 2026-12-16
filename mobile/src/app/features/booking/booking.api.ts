@@ -24,7 +24,8 @@ export class BookingApi {
     return this.http.get<Booking>(`${this.baseUrl}/bookings/${id}`);
   }
 
-  cancel(id: number): Observable<void> {
-    return this.http.delete<void>(`${this.baseUrl}/bookings/${id}`);
+  /** Resolves to the cancelled booking, with its `refund` when one was made. */
+  cancel(id: number): Observable<Booking> {
+    return this.http.delete<Booking>(`${this.baseUrl}/bookings/${id}`);
   }
 }

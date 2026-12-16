@@ -20,8 +20,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * UC (owner): create or replace the weekly opening schedule and slot price of a court. Each range must close after
- * it opens and fit at least one slot; ranges of the same day must not overlap (they may touch).
+ * UC (owner): create or replace the weekly opening schedule and slot price of a court of a club. Each range must
+ * close after it opens and fit at least one slot; ranges of the same day must not overlap (they may touch).
  */
 @Service
 public class UpdateScheduleUseCase {
@@ -35,8 +35,9 @@ public class UpdateScheduleUseCase {
     }
 
     @Transactional
-    public ScheduleResponse execute(Long courtId, UpdateScheduleRequest request) {
-        Court court = courtRepository.findById(courtId).orElseThrow(() -> NotFoundException.of("Court", courtId));
+    public ScheduleResponse execute(Long clubId, Long courtId, UpdateScheduleRequest request) {
+        Court court = courtRepository.findByIdAndClubId(courtId, clubId)
+                .orElseThrow(() -> NotFoundException.of("Court", courtId));
         validate(request);
 
         Schedule schedule = scheduleRepository.findByCourtId(courtId).orElseGet(() -> {

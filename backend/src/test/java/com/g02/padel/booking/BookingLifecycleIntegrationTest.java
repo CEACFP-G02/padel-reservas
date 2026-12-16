@@ -27,7 +27,7 @@ class BookingLifecycleIntegrationTest extends BookingIntegrationSupport {
         long cancelled = book(CLIENT_EMAIL, "09:00", "10:00");
         long theirs = book(OTHER_EMAIL, "10:00", "11:00");
         mvc.perform(delete("/api/v1/bookings/" + cancelled).with(as(CLIENT_EMAIL, "CLIENT")))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isOk());
 
         mvc.perform(get("/api/v1/me/bookings"))
                 .andExpect(status().isOk())
@@ -63,7 +63,8 @@ class BookingLifecycleIntegrationTest extends BookingIntegrationSupport {
     void cancellingFreesTheSlotAndCannotBeRepeated() throws Exception {
         long id = book(CLIENT_EMAIL, "08:00", "09:00");
 
-        mvc.perform(delete("/api/v1/bookings/" + id)).andExpect(status().isNoContent());
+        mvc.perform(delete("/api/v1/bookings/" + id)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
 
         mvc.perform(get("/api/v1/bookings/" + id)).andExpect(jsonPath("$.status").value("CANCELLED"));
         mvc.perform(get("/api/v1/courts/" + court.getId() + "/availability").param("date", DATE.toString()))
@@ -77,11 +78,15 @@ class BookingLifecycleIntegrationTest extends BookingIntegrationSupport {
 
     @Test
     void reschedulingIntoAFreeSlotMayOverlapItselfButNotSomeoneElse() throws Exception {
-        long id = book(CLIENT_EMAIL, "08:00", "09:00");
+        // Two slots paid with credits (33.00): a paid booking only moves to slots of the same total (docs/api.md).
+        long id = json.readTree(mvc.perform(post("/api/v1/bookings").with(as(CLIENT_EMAIL, "CLIENT"))
+                        .contentType(MediaType.APPLICATION_JSON).content(createBody("08:00", "09:00", "09:00", "10:00")))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString()).get("id").asLong();
         book(OTHER_EMAIL, "11:00", "12:00");
 
         mvc.perform(patch("/api/v1/bookings/" + id).contentType(MediaType.APPLICATION_JSON).content("""
-                        { "date": "%s", "slots": [ { "start": "08:00", "end": "09:00" }, { "start": "09:00", "end": "10:00" } ] }
+                        { "date": "%s", "slots": [ { "start": "09:00", "end": "10:00" }, { "start": "10:00", "end": "11:00" } ] }
                         """.formatted(DATE)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.slots.length()").value(2))
@@ -94,7 +99,7 @@ class BookingLifecycleIntegrationTest extends BookingIntegrationSupport {
                 .andExpect(jsonPath("$.message").value("11:00-12:00 is not available on court " + court.getId()));
 
         mvc.perform(get("/api/v1/bookings/" + id))
-                .andExpect(jsonPath("$.slots[*].start", contains("08:00", "09:00")));
+                .andExpect(jsonPath("$.slots[*].start", contains("09:00", "10:00")));
     }
 
     private long book(String email, String start, String end) throws Exception {

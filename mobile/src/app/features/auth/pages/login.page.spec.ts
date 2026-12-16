@@ -38,6 +38,16 @@ describe('LoginPage', () => {
     expect(element.querySelector('ion-button[routerLink="/register"]')?.textContent?.trim()).toBe('Crear cuenta');
   });
 
+  it('keeps the original brand logo markup: the tennis-ball ionicon in the teal badge, then the wordmark', () => {
+    const { element } = render();
+    const brand = element.querySelector('.app-brand');
+
+    expect(brand?.outerHTML.replace(/<!--.*?-->/g, '').replace(/\s+/g, ' ')).toBe(
+      '<div class="app-brand"><span class="app-brand-badge"><ion-icon name="tennisball-outline" aria-hidden="true"></ion-icon></span>' +
+        '<p class="app-brand-name">Pádel <strong>Reservas</strong></p></div>',
+    );
+  });
+
   it('logs in and goes to the availability search by default', async () => {
     login.mockResolvedValue();
     const { page, navigate } = render();

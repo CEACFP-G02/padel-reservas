@@ -1,5 +1,6 @@
 package com.g02.padel.schedule;
 
+import com.g02.padel.club.ActiveClub;
 import com.g02.padel.schedule.dto.ScheduleResponse;
 import com.g02.padel.schedule.dto.UpdateScheduleRequest;
 import com.g02.padel.schedule.usecase.GetScheduleUseCase;
@@ -28,13 +29,14 @@ public class ScheduleController {
     }
 
     @GetMapping
-    public ScheduleResponse get(@PathVariable Long courtId, Authentication authentication) {
-        return getSchedule.execute(courtId, CurrentRole.of(authentication));
+    public ScheduleResponse get(ActiveClub club, @PathVariable Long courtId, Authentication authentication) {
+        return getSchedule.execute(club.id(), courtId, CurrentRole.of(authentication));
     }
 
     @PutMapping
     @PreAuthorize("hasRole('OWNER')")
-    public ScheduleResponse update(@PathVariable Long courtId, @Valid @RequestBody UpdateScheduleRequest request) {
-        return updateSchedule.execute(courtId, request);
+    public ScheduleResponse update(ActiveClub club, @PathVariable Long courtId,
+                                   @Valid @RequestBody UpdateScheduleRequest request) {
+        return updateSchedule.execute(club.id(), courtId, request);
     }
 }

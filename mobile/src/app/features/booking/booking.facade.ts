@@ -2,7 +2,18 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
-import { ApiError, Booking, BookingStatus, CreateBookingRequest, MyBookingsQuery } from '../../shared/models';
+import {
+  ApiError,
+  Booking,
+  BookingStatus,
+  CreateBookingRequest,
+  IsoDate,
+  MyBookingsQuery,
+  TimeRange,
+} from '../../shared/models';
+import { onClubSwitch } from '../../core/club/club-switch';
+import { PaymentFailureKind } from '../../shared/payment/payment-error';
+import { WalletFacade } from '../wallet/wallet.facade';
 import { BookingApi } from './booking.api';
 
 /** Spanish messages for the documented POST /bookings rejections (the API's own messages are in English). */
@@ -23,6 +34,57 @@ function createErrorOf(status: number, message: string): string {
   }
   return BOOKING_ERRORS[status] ?? 'No se pudo crear la reserva.';
 }
+
+/** Short Spanish reason for one court of a group that could not be booked. */
+function reasonOf(status: number, message: string): string {
+  if (status === 409) {
+    return 'Pista ocupada';
+  }
+  if (status === 402) {
+    return 'Pago rechazado';
+  }
+  if (status === 404) {
+    return message.startsWith('Payment method') ? 'Tarjeta no disponible' : 'Pista no disponible';
+  }
+  if (status === 400) {
+    return message.startsWith('paymentMethodId is required') ? 'Falta una tarjeta' : 'Turno no disponible';
+  }
+  return 'No se pudo reservar';
+}
+
+const NOT_ATTEMPTED = 'No se ha intentado';
+
+/** Several courts, the same date and slots: one POST /bookings per court, sent in the order of `courtIds`. */
+export interface BookingGroupRequest {
+  courtIds: number[];
+  date: IsoDate;
+  slots: TimeRange[];
+  paymentMethodId?: number;
+}
+
+/** One court of a group: its booking, or why it was not booked. */
+export interface CourtBookingResult {
+  courtId: number;
+  booking: Booking | null;
+  reason: string | null;
+}
+
+export interface BookingGroupOutcome {
+  /** One per requested court, in order; the ones after a failure were not attempted. */
+  results: CourtBookingResult[];
+  booked: Booking[];
+  /** What was actually paid, summed from the bookings' `payment`. */
+  creditsUsed: number;
+  amountCharged: number;
+  /** Why the group stopped, in Spanish; `null` when every court was booked. */
+  error: string | null;
+  /** Kind of the failure that stopped the group (declined card, refused before charging, other); `null` if none. */
+  failureKind: PaymentFailureKind | null;
+  /** The failure that stopped the group was a slot taken meanwhile (409). */
+  slotTaken: boolean;
+}
+
+type Attempt = { booking: Booking } | { booking: null; status: number; message: string };
 
 const TOO_LATE_TO_CANCEL =
   'Ya no puedes cancelar esta reserva: solo se puede cancelar hasta 24 horas antes de que empiece.';
@@ -46,12 +108,14 @@ function cancelErrorOf(err: unknown): string {
 @Injectable({ providedIn: 'root' })
 export class BookingFacade {
   private readonly api = inject(BookingApi);
+  private readonly wallet = inject(WalletFacade);
 
   private readonly _myBookings = signal<Booking[]>([]);
   private readonly _selected = signal<Booking | null>(null);
   private readonly _loading = signal(false);
   private readonly _error = signal<string | null>(null);
   private readonly _slotTaken = signal(false);
+  private readonly _failureKind = signal<PaymentFailureKind | null>(null);
 
   readonly myBookings = this._myBookings.asReadonly();
   readonly selected = this._selected.asReadonly();
@@ -59,6 +123,21 @@ export class BookingFacade {
   readonly error = this._error.asReadonly();
   /** The last createBooking failed because the slot was taken meanwhile (409): refresh availability. */
   readonly slotTaken = this._slotTaken.asReadonly();
+  /**
+   * Kind of the last createBooking failure: a declined card (402), a request refused before charging
+   * (400/404/409), or anything else.
+   */
+  readonly failureKind = this._failureKind.asReadonly();
+
+  constructor() {
+    onClubSwitch(() => {
+      this._myBookings.set([]);
+      this._selected.set(null);
+      this._error.set(null);
+      this._slotTaken.set(false);
+      this._failureKind.set(null);
+    });
+  }
 
   /**
    * UC: Create booking (for self) on one court, paid credit first and then with `paymentMethodId` for the rest.
@@ -66,20 +145,78 @@ export class BookingFacade {
    */
   async createBooking(request: CreateBookingRequest): Promise<Booking | null> {
     this._loading.set(true);
+    try {
+      return (await this.attempt(request)).booking;
+    } finally {
+      this._loading.set(false);
+    }
+  }
+
+  /**
+   * UC: Create booking on several courts at once: one booking per court, sent one after the other so the server
+   * pays the first ones with the credits. Stops at the first failure and keeps the bookings already made (they are
+   * valid on their own). Never rejects; after a failure `error`, `slotTaken` and `failureKind` describe it, as for
+   * createBooking.
+   */
+  async bookMany(group: BookingGroupRequest): Promise<BookingGroupOutcome> {
+    this._loading.set(true);
+    const results: CourtBookingResult[] = group.courtIds.map((courtId) => ({
+      courtId,
+      booking: null,
+      reason: NOT_ATTEMPTED,
+    }));
+    try {
+      for (const [i, courtId] of group.courtIds.entries()) {
+        const attempt = await this.attempt({
+          courtId,
+          date: group.date,
+          slots: group.slots,
+          ...(group.paymentMethodId !== undefined && { paymentMethodId: group.paymentMethodId }),
+        });
+        if (!attempt.booking) {
+          results[i] = { courtId, booking: null, reason: reasonOf(attempt.status, attempt.message) };
+          break;
+        }
+        results[i] = { courtId, booking: attempt.booking, reason: null };
+      }
+      return this.outcomeOf(results);
+    } finally {
+      this._loading.set(false);
+    }
+  }
+
+  private outcomeOf(results: CourtBookingResult[]): BookingGroupOutcome {
+    const booked = results.flatMap((result) => (result.booking ? [result.booking] : []));
+    const sum = (pick: (booking: Booking) => number) =>
+      Math.round(booked.reduce((acc, booking) => acc + pick(booking), 0) * 100) / 100;
+    const complete = booked.length === results.length;
+    return {
+      results,
+      booked,
+      creditsUsed: sum((booking) => booking.payment?.creditsUsed ?? 0),
+      amountCharged: sum((booking) => booking.payment?.amountCharged ?? 0),
+      error: complete ? null : this._error(),
+      failureKind: complete ? null : this._failureKind(),
+      slotTaken: !complete && this._slotTaken(),
+    };
+  }
+
+  /** One POST /bookings; a failure sets `error`, `slotTaken` and `failureKind`. */
+  private async attempt(request: CreateBookingRequest): Promise<Attempt> {
     this._error.set(null);
     this._slotTaken.set(false);
+    this._failureKind.set(null);
     try {
       const booking = await firstValueFrom(this.api.create(request));
       this._myBookings.update((bookings) => [booking, ...bookings]);
-      return booking;
+      return { booking };
     } catch (err) {
       const status = err instanceof HttpErrorResponse ? err.status : 0;
       const message = err instanceof HttpErrorResponse ? ((err.error as ApiError | null)?.message ?? '') : '';
       this._slotTaken.set(status === 409);
+      this._failureKind.set(status === 402 ? 'declined' : [400, 404, 409].includes(status) ? 'rejected' : 'failed');
       this._error.set(createErrorOf(status, message));
-      return null;
-    } finally {
-      this._loading.set(false);
+      return { booking: null, status, message };
     }
   }
 
@@ -114,14 +251,16 @@ export class BookingFacade {
   }
 
   /**
-   * UC: Cancel booking. The server enforces the 24-hour min-notice rule (409).
-   * Resolves to `false` on failure, with `error` set in Spanish.
+   * UC: Cancel booking. The server enforces the 24-hour min-notice rule (409) and refunds what the booking paid;
+   * the cancelled booking (with its `refund`) replaces it in the list and the detail, and the credit balance is
+   * reloaded. Resolves to `false` on failure, with `error` set in Spanish.
    */
   async cancelBooking(id: number): Promise<boolean> {
     this._loading.set(true);
     this._error.set(null);
+    let cancelled: Booking | null;
     try {
-      await firstValueFrom(this.api.cancel(id));
+      cancelled = await firstValueFrom(this.api.cancel(id));
     } catch (err) {
       this._error.set(cancelErrorOf(err));
       return false;
@@ -129,9 +268,10 @@ export class BookingFacade {
       this._loading.set(false);
     }
     const cancel = (booking: Booking): Booking =>
-      booking.id === id ? { ...booking, status: BookingStatus.CANCELLED } : booking;
+      booking.id === id ? (cancelled ?? { ...booking, status: BookingStatus.CANCELLED }) : booking;
     this._myBookings.update((bookings) => bookings.map(cancel));
     this._selected.update((booking) => booking && cancel(booking));
+    void this.wallet.refreshBalance();
     return true;
   }
 }

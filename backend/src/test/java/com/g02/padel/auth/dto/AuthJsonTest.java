@@ -34,11 +34,21 @@ class AuthJsonTest {
                 { "name": "Ana López", "email": "ana@padel.test", "password": "s3cret-pass" }
                 """);
 
-        assertThat(request).isEqualTo(new RegisterRequest("Ana López", "ana@padel.test", "s3cret-pass", null));
+        assertThat(request).isEqualTo(new RegisterRequest("Ana López", "ana@padel.test", "s3cret-pass", null, null));
         assertThat(validator.validate(request)).isEmpty();
-        assertThat(validator.validate(new RegisterRequest(null, "ana@padel.test", "s3cret-pass", null)))
+        assertThat(validator.validate(new RegisterRequest(null, "ana@padel.test", "s3cret-pass", null, null)))
                 .extracting(violation -> violation.getPropertyPath().toString())
                 .containsExactly("name");
+    }
+
+    @Test
+    void registerBodyMayChooseAClub() throws Exception {
+        var request = registerJson.parseObject("""
+                { "name": "Ana López", "email": "ana@padel.test", "password": "s3cret-pass", "clubId": 2 }
+                """);
+
+        assertThat(request.clubId()).isEqualTo(2L);
+        assertThat(validator.validate(request)).isEmpty();
     }
 
     @Test

@@ -1,4 +1,11 @@
+import { Club } from './club.model';
 import { Role } from './enums';
+
+/** PATCH /auth/me: only the fields to change; `phone: null` clears it. */
+export interface UpdateProfileRequest {
+  name?: string;
+  phone?: string | null;
+}
 
 export interface User {
   id: number;
@@ -8,8 +15,7 @@ export interface User {
   role: Role;
 }
 
-/** PATCH /auth/me — only the fields being changed. */
-export interface UpdateProfileRequest {
-  name?: string;
-  phone?: string | null;
+/** `GET /auth/me`: the user and the active clubs they belong to. */
+export interface CurrentUser extends User {
+  clubs: Club[];
 }

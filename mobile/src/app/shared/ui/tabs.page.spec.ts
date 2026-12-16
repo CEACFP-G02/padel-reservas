@@ -6,6 +6,16 @@ import { textOf } from '../../testing/text';
 import { TabsPage } from './tabs.page';
 
 describe('TabsPage', () => {
+  it('the Reservar tab uses the brand mark', () => {
+    TestBed.configureTestingModule({ imports: [TabsPage], providers: [provideRouter([]), provideIonicAngular()] });
+    const fixture = TestBed.createComponent(TabsPage);
+    fixture.detectChanges();
+
+    const reservar = fixture.nativeElement.querySelector('ion-tab-button[tab="availability"]') as HTMLElement;
+    expect(reservar.querySelector('app-brand-mark svg')).not.toBeNull();
+    expect(reservar.querySelector('ion-icon')).toBeNull();
+  });
+
   it('offers Reservar · Mis reservas · Monedero · Perfil', () => {
     TestBed.configureTestingModule({ imports: [TabsPage], providers: [provideRouter([]), provideIonicAngular()] });
     const fixture = TestBed.createComponent(TabsPage);

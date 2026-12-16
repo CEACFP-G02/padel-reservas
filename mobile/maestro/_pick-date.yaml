@@ -1,0 +1,18 @@
+# Subflow: picks DAY_LABEL (e.g. "17 de noviembre") in the search calendar, MONTHS_AHEAD (0-2) months after the
+# current one. Explicit steps: `repeat.times` does not take an env value.
+appId: com.g02.padelreservas
+---
+- runFlow:
+    when:
+      true: ${MONTHS_AHEAD >= 1}
+    commands:
+      - tapOn: "Next month"
+      - waitForAnimationToEnd
+- runFlow:
+    when:
+      true: ${MONTHS_AHEAD >= 2}
+    commands:
+      - tapOn: "Next month"
+      - waitForAnimationToEnd
+- tapOn:
+    text: ".*, ${DAY_LABEL}"

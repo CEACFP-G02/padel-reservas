@@ -1,17 +1,19 @@
 import { Component } from '@angular/core';
 import { IonIcon, IonLabel, IonTabBar, IonTabButton, IonTabs } from '@ionic/angular';
 import { addIcons } from 'ionicons';
-import { calendarOutline, personOutline, tennisballOutline, walletOutline } from 'ionicons/icons';
+import { calendarOutline, personOutline, walletOutline } from 'ionicons/icons';
+
+import { BrandMarkComponent } from './brand-mark.component';
 
 /** Authenticated layout: bottom tabs Reservar · Mis reservas · Monedero · Perfil. */
 @Component({
   selector: 'app-tabs',
-  imports: [IonTabs, IonTabBar, IonTabButton, IonIcon, IonLabel],
+  imports: [IonTabs, IonTabBar, IonTabButton, IonIcon, IonLabel, BrandMarkComponent],
   template: `
     <ion-tabs>
       <ion-tab-bar slot="bottom">
         <ion-tab-button tab="availability">
-          <ion-icon name="tennisball-outline" />
+          <app-brand-mark class="tab-mark" [size]="24" />
           <ion-label>Reservar</ion-label>
         </ion-tab-button>
         <ion-tab-button tab="bookings">
@@ -29,9 +31,14 @@ import { calendarOutline, personOutline, tennisballOutline, walletOutline } from
       </ion-tab-bar>
     </ion-tabs>
   `,
+  styles: `
+    .tab-mark {
+      margin-bottom: 2px;
+    }
+  `,
 })
 export class TabsPage {
   constructor() {
-    addIcons({ tennisballOutline, calendarOutline, walletOutline, personOutline });
+    addIcons({ calendarOutline, walletOutline, personOutline });
   }
 }

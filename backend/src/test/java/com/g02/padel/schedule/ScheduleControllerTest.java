@@ -11,6 +11,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.g02.padel.club.ActiveClub;
+import com.g02.padel.club.ResolveActiveClub;
 import com.g02.padel.schedule.dto.ScheduleResponse;
 import com.g02.padel.schedule.dto.UpdateScheduleRequest;
 import com.g02.padel.schedule.dto.WeekdayHours;
@@ -22,6 +24,7 @@ import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.LocalTime;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -39,6 +42,9 @@ import org.springframework.test.web.servlet.MockMvc;
 @ActiveProfiles("test")
 @WithMockUser(username = "owner@padel.test", roles = "OWNER")
 class ScheduleControllerTest {
+
+    /** The active club. */
+    private static final Long CLUB = 10L;
 
     private static final String DOCS_EXAMPLE = """
             {
@@ -62,10 +68,18 @@ class ScheduleControllerTest {
     @MockBean
     private UpdateScheduleUseCase updateSchedule;
 
+    @MockBean
+    private ResolveActiveClub resolveActiveClub;
+
+    @BeforeEach
+    void theActiveClub() {
+        when(resolveActiveClub.execute(any(), any(), any())).thenReturn(new ActiveClub(CLUB));
+    }
+
     @Test
     @WithMockUser(username = "ana@padel.test", roles = "CLIENT")
     void clientReadsTheScheduleInTheDocsShape() throws Exception {
-        when(getSchedule.execute(3L, Role.CLIENT)).thenReturn(SCHEDULE);
+        when(getSchedule.execute(CLUB, 3L, Role.CLIENT)).thenReturn(SCHEDULE);
 
         mvc.perform(get("/api/v1/courts/3/schedule"))
                 .andExpect(status().isOk())
@@ -74,7 +88,7 @@ class ScheduleControllerTest {
 
     @Test
     void ownerReadsTheScheduleWithTheOwnerRole() throws Exception {
-        when(getSchedule.execute(3L, Role.OWNER)).thenReturn(SCHEDULE);
+        when(getSchedule.execute(CLUB, 3L, Role.OWNER)).thenReturn(SCHEDULE);
 
         mvc.perform(get("/api/v1/courts/3/schedule")).andExpect(status().isOk());
     }
@@ -87,7 +101,7 @@ class ScheduleControllerTest {
 
     @Test
     void answers404WithTheUniformErrorBody() throws Exception {
-        when(getSchedule.execute(3L, Role.OWNER)).thenThrow(new NotFoundException("Schedule of court 3 not found"));
+        when(getSchedule.execute(CLUB, 3L, Role.OWNER)).thenThrow(new NotFoundException("Schedule of court 3 not found"));
 
         mvc.perform(get("/api/v1/courts/3/schedule"))
                 .andExpect(status().isNotFound())
@@ -98,12 +112,12 @@ class ScheduleControllerTest {
 
     @Test
     void ownerReplacesTheSchedule() throws Exception {
-        when(updateSchedule.execute(eq(3L), any())).thenReturn(SCHEDULE);
+        when(updateSchedule.execute(eq(CLUB), eq(3L), any())).thenReturn(SCHEDULE);
 
         mvc.perform(put("/api/v1/courts/3/schedule").contentType(MediaType.APPLICATION_JSON).content(DOCS_EXAMPLE))
                 .andExpect(status().isOk())
                 .andExpect(content().json(DOCS_EXAMPLE, true));
-        verify(updateSchedule).execute(3L, new UpdateScheduleRequest(60, new BigDecimal("16.00"), SCHEDULE.weekdays()));
+        verify(updateSchedule).execute(CLUB, 3L, new UpdateScheduleRequest(60, new BigDecimal("16.00"), SCHEDULE.weekdays()));
     }
 
     @Test
@@ -111,7 +125,7 @@ class ScheduleControllerTest {
     void clientCannotReplaceTheSchedule() throws Exception {
         mvc.perform(put("/api/v1/courts/3/schedule").contentType(MediaType.APPLICATION_JSON).content(DOCS_EXAMPLE))
                 .andExpect(status().isForbidden());
-        verify(updateSchedule, never()).execute(any(), any());
+        verify(updateSchedule, never()).execute(any(), any(), any());
     }
 
     @Test
@@ -179,12 +193,12 @@ class ScheduleControllerTest {
                         { "slotMinutes": 60, "price": 16.00, "weekdays": [ { "day": "FUNDAY", "open": "08:00", "close": "22:00" } ] }
                         """))
                 .andExpect(status().isBadRequest());
-        verify(updateSchedule, never()).execute(any(), any());
+        verify(updateSchedule, never()).execute(any(), any(), any());
     }
 
     @Test
     void reportsRangeRuleViolationsFromTheUseCaseAs400() throws Exception {
-        when(updateSchedule.execute(eq(3L), any()))
+        when(updateSchedule.execute(eq(CLUB), eq(3L), any()))
                 .thenThrow(new IllegalArgumentException("MONDAY 22:00-08:00: close must be after open"));
 
         mvc.perform(put("/api/v1/courts/3/schedule").contentType(MediaType.APPLICATION_JSON).content(DOCS_EXAMPLE))
@@ -198,6 +212,6 @@ class ScheduleControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Validation failed"))
                 .andExpect(jsonPath("$.fieldErrors['" + field + "']").exists());
-        verify(updateSchedule, never()).execute(any(), any());
+        verify(updateSchedule, never()).execute(any(), any(), any());
     }
 }

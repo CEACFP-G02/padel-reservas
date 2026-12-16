@@ -5,17 +5,16 @@ export interface NavItem {
   active: boolean;
 }
 
-const COURT_URL = /^\/courts\/([^/]+)(?:\/(schedule|blocks))?$/;
+const COURT_URL = /^\/courts\/[^/]+\/(blocks)$/;
 
 /**
- * Side-navigation entries for the current url. Schedules and blocks belong to a court, so their
- * entries open the court in context (or the court list, to pick one).
+ * Side-navigation entries for the current url. Horarios and Bloqueos open their pages for every court; a
+ * court's own blocks page keeps Bloqueos highlighted.
  */
 export function navItems(url: string): NavItem[] {
   const path = url.split(/[?#]/)[0];
   const court = COURT_URL.exec(path);
-  const courtId = court?.[1];
-  const courtSection = court?.[2];
+  const courtSection = court?.[1];
   const within = (link: string) => path === link || path.startsWith(`${link}/`);
 
   return [
@@ -34,8 +33,8 @@ export function navItems(url: string): NavItem[] {
     {
       label: 'Horarios',
       icon: 'schedule',
-      link: courtId ? `/courts/${courtId}/schedule` : '/courts',
-      active: courtSection === 'schedule',
+      link: '/schedules',
+      active: within('/schedules'),
     },
     {
       label: 'Ocupación',
@@ -47,8 +46,8 @@ export function navItems(url: string): NavItem[] {
     {
       label: 'Bloqueos',
       icon: 'event_busy',
-      link: courtId ? `/courts/${courtId}/blocks` : '/courts',
-      active: courtSection === 'blocks',
+      link: '/blocks',
+      active: within('/blocks') || courtSection === 'blocks',
     },
     { label: 'Reservas', icon: 'event', link: '/bookings', active: within('/bookings') },
     {
@@ -57,5 +56,6 @@ export function navItems(url: string): NavItem[] {
       link: '/credit-packs',
       active: within('/credit-packs'),
     },
+    { label: 'Clubes', icon: 'apartment', link: '/clubs', active: within('/clubs') },
   ];
 }

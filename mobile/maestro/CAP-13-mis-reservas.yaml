@@ -1,0 +1,15 @@
+appId: com.g02.padelreservas
+---
+- tapOn: "Mis reservas"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "No tienes reservas próximas."
+    commands:
+      - runFlow: _book-one.yaml
+      - tapOn: "Mis reservas"
+- extendedWaitUntil:
+    visible: "Próximas"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: CAP-13-mis-reservas

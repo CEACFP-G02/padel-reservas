@@ -106,6 +106,67 @@ describe('CourtBlockFacade', () => {
     });
   });
 
+  describe('listBlocksOfCourts', () => {
+    const otherCourt: CourtBlock = {
+      id: 20,
+      courtId: 5,
+      date: '2026-06-10',
+      start: '07:00',
+      end: '08:00',
+      reason: 'Torneo',
+    };
+    const otherUrl = `${API}/courts/5/blocks`;
+
+    it('GETs the blocks of every court with the range and merges them by date and start', async () => {
+      const loading = facade.listBlocksOfCourts([3, 5], { from: '2026-06-08' });
+      expect(facade.loading()).toBe(true);
+
+      const first = http.expectOne((r) => r.url === listUrl);
+      const second = http.expectOne((r) => r.url === otherUrl);
+      expect(first.request.params.toString()).toBe('from=2026-06-08');
+      expect(second.request.params.toString()).toBe('from=2026-06-08');
+      first.flush([morning, later]);
+      second.flush([otherCourt]);
+      await loading;
+
+      expect(facade.blocks().map((b) => b.id)).toEqual([9, 20, 10]);
+      expect(facade.loading()).toBe(false);
+      expect(facade.error()).toBeNull();
+    });
+
+    it('sends no request and empties the list when there are no courts', async () => {
+      await loaded();
+
+      await facade.listBlocksOfCourts([]);
+
+      expect(facade.blocks()).toEqual([]);
+    });
+
+    it('refresh repeats the last courts and range', async () => {
+      const loading = facade.listBlocksOfCourts([3, 5], {});
+      http.expectOne((r) => r.url === listUrl).flush([morning]);
+      http.expectOne((r) => r.url === otherUrl).flush([]);
+      await loading;
+
+      const refreshing = facade.refresh();
+      http.expectOne((r) => r.url === listUrl).flush([]);
+      http.expectOne((r) => r.url === otherUrl).flush([otherCourt]);
+      await refreshing;
+
+      expect(facade.blocks()).toEqual([otherCourt]);
+    });
+
+    it('clears the list and sets a Spanish error when any court fails', async () => {
+      const loading = facade.listBlocksOfCourts([3, 5]);
+      http.expectOne((r) => r.url === listUrl).flush([morning]);
+      http.expectOne((r) => r.url === otherUrl).flush(null, { status: 500, statusText: 'Error' });
+      await loading;
+
+      expect(facade.blocks()).toEqual([]);
+      expect(facade.error()).toBe('No se pudieron cargar los bloqueos.');
+    });
+  });
+
   describe('createBlock', () => {
     it('POSTs the block, inserts it in date order and resolves with it', async () => {
       await loaded();

@@ -12,6 +12,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.g02.padel.club.ActiveClub;
+import com.g02.padel.club.ResolveActiveClub;
 import com.g02.padel.credit.dto.CreditPackResponse;
 import com.g02.padel.credit.dto.UpdateCreditPackPriceRequest;
 import com.g02.padel.credit.usecase.ListCreditPacksUseCase;
@@ -19,6 +21,7 @@ import com.g02.padel.credit.usecase.UpdateCreditPackPriceUseCase;
 import com.g02.padel.shared.exception.NotFoundException;
 import java.math.BigDecimal;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -39,6 +42,9 @@ import org.springframework.test.web.servlet.MockMvc;
 @WithMockUser(username = "owner@padel.test", roles = "OWNER")
 class CreditPackControllerTest {
 
+    /** The active club. */
+    private static final Long CLUB = 10L;
+
     private static final CreditPackResponse TEN = new CreditPackResponse(2L, 10, new BigDecimal("140.00"));
 
     @Autowired
@@ -49,9 +55,17 @@ class CreditPackControllerTest {
     @MockBean
     private UpdateCreditPackPriceUseCase updatePrice;
 
+    @MockBean
+    private ResolveActiveClub resolveActiveClub;
+
+    @BeforeEach
+    void theActiveClub() {
+        when(resolveActiveClub.execute(any(), any(), any())).thenReturn(new ActiveClub(CLUB));
+    }
+
     @Test
     void listsThePacks() throws Exception {
-        when(listPacks.execute()).thenReturn(List.of(new CreditPackResponse(1L, 5, new BigDecimal("75.00")), TEN));
+        when(listPacks.execute(CLUB)).thenReturn(List.of(new CreditPackResponse(1L, 5, new BigDecimal("75.00")), TEN));
 
         mvc.perform(get("/api/v1/credit-packs"))
                 .andExpect(status().isOk())
@@ -63,23 +77,23 @@ class CreditPackControllerTest {
     @Test
     void updatesThePriceOfAPack() throws Exception {
         CreditPackResponse updated = new CreditPackResponse(2L, 10, new BigDecimal("130.50"));
-        when(updatePrice.execute(eq(2L), any())).thenReturn(updated);
+        when(updatePrice.execute(eq(CLUB), eq(2L), any())).thenReturn(updated);
 
         mvc.perform(patch("/api/v1/credit-packs/2").contentType(MediaType.APPLICATION_JSON)
                         .content("{ \"price\": 130.50 }"))
                 .andExpect(status().isOk())
                 .andExpect(content().json("{ \"id\": 2, \"size\": 10, \"price\": 130.50 }", true));
-        verify(updatePrice).execute(2L, new UpdateCreditPackPriceRequest(new BigDecimal("130.50")));
+        verify(updatePrice).execute(CLUB, 2L, new UpdateCreditPackPriceRequest(new BigDecimal("130.50")));
     }
 
     @Test
     void ignoresTheSizeInTheBody() throws Exception {
-        when(updatePrice.execute(eq(2L), any())).thenReturn(TEN);
+        when(updatePrice.execute(eq(CLUB), eq(2L), any())).thenReturn(TEN);
 
         mvc.perform(patch("/api/v1/credit-packs/2").contentType(MediaType.APPLICATION_JSON)
                         .content("{ \"price\": 140.00, \"size\": 7 }"))
                 .andExpect(status().isOk());
-        verify(updatePrice).execute(2L, new UpdateCreditPackPriceRequest(new BigDecimal("140.00")));
+        verify(updatePrice).execute(CLUB, 2L, new UpdateCreditPackPriceRequest(new BigDecimal("140.00")));
     }
 
     @ParameterizedTest
@@ -102,7 +116,7 @@ class CreditPackControllerTest {
 
     @Test
     void answers404ForAMissingPack() throws Exception {
-        when(updatePrice.execute(eq(99L), any())).thenThrow(NotFoundException.of("Credit pack", 99L));
+        when(updatePrice.execute(eq(CLUB), eq(99L), any())).thenThrow(NotFoundException.of("Credit pack", 99L));
 
         mvc.perform(patch("/api/v1/credit-packs/99").contentType(MediaType.APPLICATION_JSON)
                         .content("{ \"price\": 10 }"))
@@ -113,7 +127,7 @@ class CreditPackControllerTest {
     @Test
     @WithMockUser(username = "ana@padel.test", roles = "CLIENT")
     void clientCanListThePacksToBuyOne() throws Exception {
-        when(listPacks.execute()).thenReturn(List.of(TEN));
+        when(listPacks.execute(CLUB)).thenReturn(List.of(TEN));
 
         mvc.perform(get("/api/v1/credit-packs"))
                 .andExpect(status().isOk())

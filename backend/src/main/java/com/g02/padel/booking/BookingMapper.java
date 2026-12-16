@@ -1,5 +1,6 @@
 package com.g02.padel.booking;
 
+import com.g02.padel.booking.dto.BookingRefundResponse;
 import com.g02.padel.booking.dto.BookingResponse;
 import com.g02.padel.booking.dto.BookingSlotResponse;
 
@@ -24,6 +25,15 @@ public final class BookingMapper {
                 booking.getCreatedAt().toInstant(ZoneOffset.UTC),
                 booking.getSlots().stream()
                         .map(slot -> new BookingSlotResponse(slot.getStartTime(), slot.getEndTime(), slot.getPrice()))
-                        .toList());
+                        .toList(),
+                refundOf(booking));
+    }
+
+    private static BookingRefundResponse refundOf(Booking booking) {
+        if (booking.getRefundedAt() == null) {
+            return null;
+        }
+        return new BookingRefundResponse(booking.getRefundedCredits(), booking.getRefundedAmount(),
+                booking.getRefundReference(), booking.getRefundedAt().toInstant(ZoneOffset.UTC));
     }
 }

@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 
 import { environment } from '../../../environments/environment';
 import { AvailabilityResponse } from '../../shared/models';
+import { ActiveClubStore } from '../../core/club/active-club.store';
 import { AvailabilityFacade } from './availability.facade';
 
 describe('AvailabilityFacade', () => {
@@ -109,5 +110,20 @@ describe('AvailabilityFacade', () => {
   it('refresh does nothing before any search', async () => {
     await facade.refresh();
     http.expectNone((r) => r.url === url);
+  });
+
+  it('forgets the search of the previous club when the active club changes', async () => {
+    const done = facade.getAvailability({ date: '2026-06-08', courts: 2 });
+    answer(available);
+    await done;
+
+    const store = TestBed.inject(ActiveClubStore);
+    store.select((store.activeClubId() ?? 0) + 1);
+    TestBed.tick();
+    localStorage.clear();
+
+    expect(facade.query()).toBeNull();
+    expect(facade.result()).toBeNull();
+    expect(facade.error()).toBeNull();
   });
 });

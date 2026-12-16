@@ -8,6 +8,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.g02.padel.club.ClubMembership;
+import com.g02.padel.club.ClubMembershipRepository;
+import com.g02.padel.club.ClubRepository;
 import com.g02.padel.court.Court;
 import com.g02.padel.court.CourtRepository;
 import com.g02.padel.schedule.OpeningHours;
@@ -46,6 +49,10 @@ class CourtBlockIntegrationTest {
     @Autowired
     private CourtRepository courtRepository;
     @Autowired
+    private ClubRepository clubs;
+    @Autowired
+    private ClubMembershipRepository memberships;
+    @Autowired
     private ScheduleRepository scheduleRepository;
     @Autowired
     private com.g02.padel.user.UserRepository userRepository;
@@ -58,6 +65,7 @@ class CourtBlockIntegrationTest {
     @BeforeEach
     void setUp() {
         court = new Court();
+        court.setClub(clubs.defaultClub());
         court.setName("Court " + UUID.randomUUID());
         court.setType(CourtType.GLASS);
         court = courtRepository.save(court);
@@ -110,9 +118,11 @@ class CourtBlockIntegrationTest {
         client.setPasswordHash("x");
         client.setRole(com.g02.padel.shared.enums.Role.CLIENT);
         userRepository.save(client);
+        memberships.save(ClubMembership.of(client, clubs.defaultClub()));
         // ... paid with a credit, so no card is needed ...
         var credit = new com.g02.padel.credit.CreditTransaction();
         credit.setUser(client);
+        credit.setClub(clubs.defaultClub());
         credit.setType(com.g02.padel.shared.enums.CreditTransactionType.PURCHASE);
         credit.setCredits(5);
         credit.setAmount(new java.math.BigDecimal("0.00"));

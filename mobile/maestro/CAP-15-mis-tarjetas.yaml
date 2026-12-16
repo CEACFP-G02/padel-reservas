@@ -1,0 +1,36 @@
+appId: com.g02.padelreservas
+---
+- tapOn: "Monedero"
+- tapOn: "Mis tarjetas"
+- extendedWaitUntil:
+    visible: "Añadir tarjeta"
+    timeout: 15000
+- runFlow:
+    when:
+      visible: "Todavía no tienes tarjetas guardadas."
+    commands:
+      - tapOn:
+          id: "ion-input-\\d+"
+          index: 0
+      - inputText: "4242424242424242"
+      - tapOn:
+          id: "ion-input-\\d+"
+          index: 1
+      - inputText: "2030-12"
+      - tapOn:
+          id: "ion-input-\\d+"
+          index: 2
+      - inputText: "Cliente Demo"
+      - hideKeyboard
+      # The section title and the submit button share the text; the button comes second.
+      - tapOn:
+          text: "Añadir tarjeta"
+          index: 1
+      - extendedWaitUntil:
+          visible: ".*•••• 4242"
+          timeout: 15000
+- scrollUntilVisible:
+    element: "Mis tarjetas"
+    direction: UP
+- waitForAnimationToEnd
+- takeScreenshot: CAP-15-mis-tarjetas

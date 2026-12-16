@@ -86,7 +86,8 @@ iOS is not set up (`npx cap add ios` needs macOS + Xcode).
 | HTTP | `provideHttpClient(withInterceptors([jwtInterceptor]))`, typed `HttpClient`. |
 | Tests | Vitest via `@angular/build:unit-test` (jsdom). `src/test-setup.ts` polyfills `matchMedia` and `IntersectionObserver` for Ionic components. |
 
-Tokens are kept in `localStorage` (synchronous, so the guard works on cold start). Moving to
+Tokens and the active club id (`padel.activeClubId`) are kept in `localStorage` (synchronous, so the
+guards work on cold start). Moving to
 `@capacitor/preferences` would need an async app initializer.
 
 ## Structure
@@ -99,7 +100,14 @@ src/app/
 │   ├── auth.facade.ts              auth use cases (register, login, refreshToken, loadCurrentUser, logout) + session signals: currentUser, role, isClient
 │   ├── jwt.interceptor.ts          functional: Authorization: Bearer <token> (API host only); on 401 refreshes once and retries
 │   ├── client.guard.ts             functional CanActivate: role CLIENT, else /login?returnUrl=…
+│   ├── current-user-on-startup.ts  reloads GET /auth/me (profile + clubs) for a stored session
 │   └── token-storage.ts            localStorage + JWT payload decoding
+├── core/club/
+│   ├── active-club.store.ts        the client's clubs + the active one (signals; id in localStorage); setClubs reconciles
+│   ├── club.api.ts / club.facade.ts GET /clubs/public, POST /me/clubs/{id}; listPublicClubs, joinClub, loadMyClubs, select
+│   ├── club.interceptor.ts         functional: X-Club-Id: <active club> (API host only), after jwtInterceptor
+│   ├── club.guard.ts               functional CanActivate (after clientGuard): an active club, else /choose-club
+│   └── club-switch.ts              onClubSwitch (facades drop the previous club's data), trackActiveClub (pages reload)
 ├── shared/
 │   ├── models/                     interfaces + enums from docs/api.md (User, Court, AvailabilityResponse, SlotResponse, Booking, BookingSlot, PageResponse<T>, Role, CourtType, BookingStatus)
 │   ├── ui/                         tabs.page (shell), booking-status-badge, empty-state
@@ -117,8 +125,14 @@ src/app/
 
 ## Routes
 
-`/login` and `/register` are public. `/tabs/**` is behind `clientGuard`. `/` redirects to
-`/tabs/availability`.
+`/login` and `/register` are public. `/choose-club` is behind `clientGuard`; `/tabs/**` behind
+`clientGuard` + `clubGuard`. `/` redirects to `/tabs/availability`.
+
+**Clubs.** The app knows no club at build time (only `apiBaseUrl`). A visitor picks one of `GET /clubs/public`
+when signing up; after login `GET /auth/me` gives the client's clubs. A single club becomes active on its own;
+with several, `/choose-club` asks (it also offers to join one when they have none). Every API request carries
+`X-Club-Id`. In Perfil the client switches club or joins another; facades drop the previous club's data and the
+Reservar and Monedero tabs reload when entered.
 
 | Tab | Path | Feature |
 |---|---|---|
@@ -132,7 +146,8 @@ Each method maps 1:1 to a CLIENT use case in the T3 use-case diagram.
 
 | Feature | Facade | Methods | Endpoints |
 |---|---|---|---|
-| auth | `AuthFacade` (core) | `register` (always CLIENT, then logs in), `login` (CLIENT only), `refreshToken`, `loadCurrentUser`, `logout` | `POST /auth/register`, `/auth/login`, `/auth/refresh`, `GET /auth/me` |
+| auth | `AuthFacade` (core) | `register` (always CLIENT, in the chosen club, then logs in), `login` (CLIENT only, then loads the clubs), `refreshToken`, `loadCurrentUser`, `logout` | `POST /auth/register`, `/auth/login`, `/auth/refresh`, `GET /auth/me` |
+| club | `ClubFacade` (core) | `listPublicClubs`, `joinClub`, `loadMyClubs`, `select` | `GET /clubs/public`, `POST /me/clubs/{id}`, `GET /auth/me` |
 | availability | `AvailabilityFacade` | `getAvailability` | `GET /availability?date=&courts=` |
 | court | `CourtFacade` | `listCourts`, `getCourt` | `GET /courts`, `/courts/{id}` |
 | booking | `BookingFacade` | `createBooking`, `getMyBookings`, `getBooking`, `cancelBooking` | `POST /bookings`, `GET /me/bookings`, `GET /bookings/{id}`, `DELETE /bookings/{id}` |

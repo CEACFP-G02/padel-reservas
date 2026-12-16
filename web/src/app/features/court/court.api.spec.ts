@@ -55,4 +55,11 @@ describe('CourtApi', () => {
     api.deactivate(3).subscribe();
     expect(http.expectOne(`${API}/courts/3`).request.method).toBe('DELETE');
   });
+  it("availability GETs one court's day grid for a date", () => {
+    api.availability(3, '2026-06-08').subscribe();
+
+    const req = http.expectOne((r) => r.url === `${API}/courts/3/availability`);
+    expect(req.request.method).toBe('GET');
+    expect(req.request.params.get('date')).toBe('2026-06-08');
+  });
 });

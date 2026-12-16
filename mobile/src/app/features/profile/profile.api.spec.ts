@@ -23,10 +23,14 @@ describe('ProfileApi', () => {
     expect(http.expectOne(me).request.method).toBe('GET');
   });
 
-  it('updateMe PATCHes /auth/me with only the changed fields', () => {
-    api.updateMe({ phone: '600000000' }).subscribe();
+  it('updateMe PATCHes /auth/me with only the given fields and resolves to the updated user', () => {
+    let updated: unknown;
+    api.updateMe({ phone: null }).subscribe((user) => (updated = user));
+
     const req = http.expectOne(me);
     expect(req.request.method).toBe('PATCH');
-    expect(req.request.body).toEqual({ phone: '600000000' });
+    expect(req.request.body).toEqual({ phone: null });
+    req.flush({ id: 42, name: 'Ana', email: 'ana@padel.test', phone: null, role: 'CLIENT' });
+    expect(updated).toEqual({ id: 42, name: 'Ana', email: 'ana@padel.test', phone: null, role: 'CLIENT' });
   });
 });

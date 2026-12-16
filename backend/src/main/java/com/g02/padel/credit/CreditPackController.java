@@ -1,5 +1,6 @@
 package com.g02.padel.credit;
 
+import com.g02.padel.club.ActiveClub;
 import com.g02.padel.credit.dto.CreditPackResponse;
 import com.g02.padel.credit.dto.UpdateCreditPackPriceRequest;
 import com.g02.padel.credit.usecase.ListCreditPacksUseCase;
@@ -30,14 +31,14 @@ public class CreditPackController {
     /** A client lists the packs to buy one (see /credit/purchases). */
     @GetMapping
     @PreAuthorize("hasAnyRole('OWNER', 'CLIENT')")
-    public List<CreditPackResponse> list() {
-        return listPacks.execute();
+    public List<CreditPackResponse> list(ActiveClub club) {
+        return listPacks.execute(club.id());
     }
 
     @PatchMapping("/{id}")
     @PreAuthorize("hasRole('OWNER')")
-    public CreditPackResponse updatePrice(@PathVariable Long id,
+    public CreditPackResponse updatePrice(ActiveClub club, @PathVariable Long id,
                                           @Valid @RequestBody UpdateCreditPackPriceRequest request) {
-        return updatePrice.execute(id, request);
+        return updatePrice.execute(club.id(), id, request);
     }
 }

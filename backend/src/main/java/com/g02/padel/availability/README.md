@@ -12,6 +12,10 @@ No own entity or repository; reads `CourtRepository`, `ScheduleRepository`,
 - a trailing remainder shorter than `slotMinutes` is not a slot;
 - no schedule, or no opening hours that weekday → no slots.
 
+Clock-independent views, used by the dashboard and `stats`: `occupancyOf` (bookable vs booked slots of a day),
+`statesOf` (each slot `FREE`, `BOOKED` or `BLOCKED`; a block wins over a booking) and `slotCount` (schedule slots
+of a weekday, no query).
+
 Base path: `/api/v1` — OWNER, CLIENT. Missing/malformed parameters → 400; hidden or missing court → 404.
 
 | Use case | Class | Endpoint |

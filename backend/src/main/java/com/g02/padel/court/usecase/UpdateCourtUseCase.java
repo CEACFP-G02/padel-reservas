@@ -9,7 +9,7 @@ import com.g02.padel.shared.exception.NotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** UC: owner updates a court (PATCH: only the fields present change). */
+/** UC: owner updates a court of a club (PATCH: only the fields present change). */
 @Service
 public class UpdateCourtUseCase {
 
@@ -20,11 +20,11 @@ public class UpdateCourtUseCase {
     }
 
     @Transactional
-    public CourtResponse execute(Long id, UpdateCourtRequest request) {
-        var court = courtRepository.findById(id).orElseThrow(() -> NotFoundException.of("Court", id));
+    public CourtResponse execute(Long clubId, Long id, UpdateCourtRequest request) {
+        var court = courtRepository.findByIdAndClubId(id, clubId).orElseThrow(() -> NotFoundException.of("Court", id));
         if (request.name() != null) {
             String name = request.name().trim();
-            if (courtRepository.existsByNameIgnoreCaseAndIdNot(name, id)) {
+            if (courtRepository.existsByClubIdAndNameIgnoreCaseAndIdNot(clubId, name, id)) {
                 throw new ConflictException("Court name " + name + " is already in use");
             }
             court.setName(name);

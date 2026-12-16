@@ -1,5 +1,7 @@
 package com.g02.padel.availability;
 
+import static com.g02.padel.club.ClubFixtures.barcelona;
+
 import com.g02.padel.booking.Booking;
 import com.g02.padel.booking.BookingSlot;
 import com.g02.padel.court.Court;
@@ -28,9 +30,11 @@ public final class AvailabilityFixtures {
         return Clock.fixed(date.atTime(LocalTime.parse(time)).atZone(ZONE).toInstant(), ZONE);
     }
 
+    /** A court of Barcelona (club 1). */
     public static Court court(long id, boolean active) {
         var court = new Court();
         court.setId(id);
+        court.setClub(barcelona());
         court.setName("Court " + id);
         court.setType(CourtType.GLASS);
         court.setActive(active);

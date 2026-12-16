@@ -34,12 +34,4 @@ describe('ScheduleApi', () => {
 
     expect(result).toEqual(schedule);
   });
-
-  it('update PUTs the full { slotMinutes, price, weekdays } body', () => {
-    api.update(3, schedule).subscribe();
-
-    const req = http.expectOne(`${API}/courts/3/schedule`);
-    expect(req.request.method).toBe('PUT');
-    expect(req.request.body).toEqual(schedule);
-  });
 });

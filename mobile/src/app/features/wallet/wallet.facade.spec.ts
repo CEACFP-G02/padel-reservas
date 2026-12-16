@@ -5,6 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { environment } from '../../../environments/environment';
 import { CreditPack, CreditTransaction } from '../../shared/models';
 import { pageOf } from '../../testing/fixtures';
+import { ActiveClubStore } from '../../core/club/active-club.store';
 import { WalletFacade } from './wallet.facade';
 
 const API = environment.apiBaseUrl;
@@ -143,5 +144,46 @@ describe('WalletFacade', () => {
       await buying;
       expect(facade.purchaseError()).toBe('No se pudo completar la compra.');
     });
+
+    it.each([
+      [402, 'declined'],
+      [404, 'rejected'],
+      [500, 'failed'],
+      [0, 'failed'],
+    ] as const)('tells what kind of failure a %s was (%s), for the payment progress', async (status, kind) => {
+      const buying = facade.buyPack(2, 7);
+      http.expectOne(`${API}/credit/purchases`).flush(null, { status, statusText: 'Error' });
+      await buying;
+
+      expect(facade.purchaseFailure()).toBe(kind);
+    });
+
+    it('a successful purchase has no failure kind', async () => {
+      const failing = facade.buyPack(2, 7);
+      http.expectOne(`${API}/credit/purchases`).flush(null, { status: 402, statusText: 'Error' });
+      await failing;
+
+      const buying = facade.buyPack(2, 7);
+      expect(facade.purchaseFailure()).toBeNull();
+      http.expectOne(`${API}/credit/purchases`).flush({ balance: 10, transaction: purchase });
+      await buying;
+      expect(facade.purchaseFailure()).toBeNull();
+    });
+  });
+
+  it('forgets the credit of the previous club when the active club changes', async () => {
+    await loadWallet();
+
+    const store = TestBed.inject(ActiveClubStore);
+    store.select((store.activeClubId() ?? 0) + 1);
+    TestBed.tick();
+    localStorage.clear();
+
+    expect(facade.balance()).toBeNull();
+    expect(facade.transactions()).toEqual([]);
+    expect(facade.packs()).toEqual([]);
+    expect(facade.error()).toBeNull();
+    expect(facade.purchaseError()).toBeNull();
+    expect(facade.purchaseFailure()).toBeNull();
   });
 });

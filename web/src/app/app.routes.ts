@@ -14,15 +14,28 @@ export const routes: Routes = [
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
       { path: 'dashboard', loadChildren: () => import('./features/dashboard/dashboard.routes') },
-      { path: 'availability', loadChildren: () => import('./features/availability/availability.routes') },
+      { path: 'availability', loadChildren: () => import('./features/occupancy/occupancy.routes') },
       { path: 'bookings', loadChildren: () => import('./features/booking/booking.routes') },
       { path: 'courts', loadChildren: () => import('./features/court/court.routes') },
-      { path: 'courts/:courtId/schedule', loadChildren: () => import('./features/schedule/schedule.routes') },
+      {
+        path: 'schedules',
+        loadComponent: () =>
+          import('./features/schedules/pages/schedule-matrix.page').then((m) => m.ScheduleMatrixPage),
+      },
+      { path: 'courts/:courtId/schedule', redirectTo: '/schedules' },
       { path: 'courts/:courtId/blocks', loadChildren: () => import('./features/courtblock/courtblock.routes') },
+      {
+        path: 'blocks',
+        loadComponent: () => import('./features/courtblock/pages/blocks.page').then((m) => m.BlocksPage),
+      },
       { path: 'clients', loadChildren: () => import('./features/user/user.routes') },
       {
         path: 'credit-packs',
         loadChildren: () => import('./features/credit-pack/credit-pack.routes'),
+      },
+      {
+        path: 'clubs',
+        loadComponent: () => import('./features/club/pages/club-list.page').then((m) => m.ClubListPage),
       },
     ],
   },

@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
-import { ApiError, Schedule, UpdateScheduleRequest } from '../../shared/models';
+import { ApiError, Schedule } from '../../shared/models';
 import { ScheduleApi } from './schedule.api';
 
 export type ScheduleField = 'slotMinutes' | 'price';
@@ -26,7 +26,7 @@ export const SCHEDULE_FIELD_MESSAGES: Record<ScheduleField, string> = {
  * Maps the documented errors (docs/api.md#schedule--apiv1courtsidschedule) to Spanish. A 400 is either bean
  * validation (`fieldErrors`) or a rule violation whose message names the offending range; the latter is shown as is.
  */
-function scheduleErrorOf(error: unknown): ScheduleError {
+export function scheduleErrorOf(error: unknown): ScheduleError {
   const status = error instanceof HttpErrorResponse ? error.status : undefined;
   if (status === 404) {
     return new ScheduleError('La pista ya no existe.');
@@ -49,7 +49,7 @@ function scheduleErrorOf(error: unknown): ScheduleError {
   return new ScheduleError('No se pudo guardar el horario.');
 }
 
-/** OWNER use cases on a court's weekly schedule. */
+/** Reads a court's weekly schedule (e.g. its slot price for a manual booking). */
 @Injectable({ providedIn: 'root' })
 export class ScheduleFacade {
   private readonly api = inject(ScheduleApi);
@@ -77,17 +77,5 @@ export class ScheduleFacade {
     } finally {
       this._loading.set(false);
     }
-  }
-
-  /** UC: Update schedule (PUT: full replacement of slotMinutes, price and weekdays). Rejects with a {@link ScheduleError}. */
-  async updateSchedule(courtId: number, request: UpdateScheduleRequest): Promise<Schedule> {
-    let saved: Schedule;
-    try {
-      saved = await firstValueFrom(this.api.update(courtId, request));
-    } catch (error) {
-      throw scheduleErrorOf(error);
-    }
-    this._schedule.set(saved);
-    return saved;
   }
 }

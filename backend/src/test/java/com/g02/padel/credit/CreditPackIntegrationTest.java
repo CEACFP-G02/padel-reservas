@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
@@ -18,6 +19,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+import com.g02.padel.club.ClubRepository;
 
 /** The migration seeds the four packs; list and price update go through the real use cases and database. */
 @SpringBootTest
@@ -31,10 +33,12 @@ class CreditPackIntegrationTest {
     private MockMvc mvc;
     @Autowired
     private CreditPackRepository packs;
+    @Autowired
+    private ClubRepository clubs;
 
     @Test
     void theMigrationSeedsTheFourPacksWithACheaperPricePerReservationAsTheyGrow() {
-        List<CreditPack> seeded = packs.findAllByOrderBySizeAsc();
+        List<CreditPack> seeded = packs.findByClubIdOrderBySizeAsc(clubs.defaultClub().getId());
 
         assertThat(seeded).extracting(CreditPack::getSize).containsExactly(5, 10, 15, 20);
         assertThat(seeded).extracting(CreditPack::getPrice).allSatisfy(price -> {
@@ -49,6 +53,7 @@ class CreditPackIntegrationTest {
         }
     }
 
+    /** Valencia has its own four packs, which are not offered yet. */
     @Test
     void listsTheSeededPacks() throws Exception {
         mvc.perform(get("/api/v1/credit-packs"))
@@ -56,12 +61,13 @@ class CreditPackIntegrationTest {
                 .andExpect(content().json("""
                         [ { "size": 5, "price": 75.00 }, { "size": 10, "price": 140.00 },
                           { "size": 15, "price": 195.00 }, { "size": 20, "price": 240.00 } ]
-                        """));
+                        """))
+                .andExpect(jsonPath("$.length()").value(4));
     }
 
     @Test
     void updatesAPriceAndKeepsTheFourSizes() throws Exception {
-        CreditPack ten = packs.findAllByOrderBySizeAsc().get(1);
+        CreditPack ten = packs.findByClubIdOrderBySizeAsc(clubs.defaultClub().getId()).get(1);
 
         mvc.perform(patch("/api/v1/credit-packs/" + ten.getId()).contentType(MediaType.APPLICATION_JSON)
                         .content("{ \"price\": 130.5, \"size\": 7 }"))
@@ -70,6 +76,6 @@ class CreditPackIntegrationTest {
 
         assertThat(packs.findById(ten.getId())).get()
                 .satisfies(pack -> assertThat(pack.getPrice()).isEqualByComparingTo("130.50"));
-        assertThat(packs.findAllByOrderBySizeAsc()).extracting(CreditPack::getSize).containsExactly(5, 10, 15, 20);
+        assertThat(packs.findByClubIdOrderBySizeAsc(clubs.defaultClub().getId())).extracting(CreditPack::getSize).containsExactly(5, 10, 15, 20);
     }
 }

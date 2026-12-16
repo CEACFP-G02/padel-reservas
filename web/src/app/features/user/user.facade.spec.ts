@@ -1,6 +1,8 @@
 import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 
+import { ActiveClubStore } from '../../core/club/active-club.store';
+
 import { Booking, BookingStatus, Client } from '../../shared/models';
 import { bookingFixture } from '../../testing/fixtures';
 import { API, pageOf, setUpHttp } from '../../testing/http';
@@ -32,6 +34,14 @@ describe('UserFacade', () => {
   });
 
   afterEach(() => http.verify());
+
+  /** Makes another club the active one and runs the effects. */
+  function switchClub(): void {
+    const store = TestBed.inject(ActiveClubStore);
+    store.select((store.activeClubId() ?? 0) + 1);
+    TestBed.tick();
+    localStorage.clear();
+  }
 
   async function errorOf(promise: Promise<unknown>): Promise<ClientError> {
     try {
@@ -191,17 +201,41 @@ describe('UserFacade', () => {
       active: true,
     };
 
-    it('POSTs the client, appends it and resolves with it', async () => {
+    it('POSTs the client, appends it and resolves with it as a new account', async () => {
       await loaded();
 
       const creating = facade.createClient(request);
       const req = http.expectOne(url);
       expect(req.request.method).toBe('POST');
       expect(req.request.body).toEqual(request);
-      req.flush(carla);
+      req.flush(carla, { status: 201, statusText: 'Created' });
 
-      expect(await creating).toEqual(carla);
+      expect(await creating).toEqual({ client: carla, existingAccount: false });
       expect(facade.clients()).toEqual([ana, bruno, carla]);
+    });
+
+    it('tells when the email already had an account, which comes back unchanged and is not listed twice', async () => {
+      await loaded();
+
+      const creating = facade.createClient({ ...request, email: 'ana@padel.test' });
+      http.expectOne(url).flush(ana, { status: 200, statusText: 'OK' });
+
+      expect(await creating).toEqual({ client: ana, existingAccount: true });
+      expect(facade.clients()).toEqual([ana, bruno]);
+    });
+
+    it('takes a 200 as an existing account even when its data matches what was sent', async () => {
+      const creating = facade.createClient(request);
+      http.expectOne(url).flush(carla, { status: 200, statusText: 'OK' });
+
+      expect(await creating).toEqual({ client: carla, existingAccount: true });
+    });
+
+    it('takes a 201 as a new account even when its data differs from what was sent', async () => {
+      const creating = facade.createClient({ ...request, name: ' Carla Ruiz ', phone: ' ' });
+      http.expectOne(url).flush({ ...carla, phone: null }, { status: 201, statusText: 'Created' });
+
+      expect((await creating).existingAccount).toBe(false);
     });
 
     it('maps a duplicate email (409) to the email field', async () => {
@@ -215,6 +249,7 @@ describe('UserFacade', () => {
 
       const error = await errorOf(creating);
       expect(error).toBeInstanceOf(ClientError);
+      expect(error.message).toBe('Ya existe un usuario con ese email.');
       expect(error.fieldErrors).toEqual({ email: 'Ya existe un usuario con ese email.' });
     });
 
@@ -296,11 +331,45 @@ describe('UserFacade', () => {
       await expect(deleting).resolves.toBeUndefined();
     });
 
+    it('explains that a client with upcoming bookings here cannot be removed (409)', async () => {
+      const deleting = facade.deleteClient(42);
+      http
+        .expectOne(`${url}/42`)
+        .flush(
+          {
+            status: 409,
+            message: 'Client 42 has upcoming bookings in this club: cancel them first',
+          },
+          { status: 409, statusText: 'Conflict' },
+        );
+
+      const error = await errorOf(deleting);
+      expect(error.message).toBe(
+        'Tiene reservas pendientes en este club: cancélalas antes de darle de baja.',
+      );
+      expect(error.fieldErrors).toEqual({});
+    });
+
     it('rejects a missing client (404) with a Spanish message', async () => {
       const deleting = facade.deleteClient(42);
       http.expectOne(`${url}/42`).flush({ status: 404 }, { status: 404, statusText: 'Not Found' });
 
       expect((await errorOf(deleting)).message).toBe('El cliente ya no existe.');
     });
+  });
+
+  it('forgets the selected client and their bookings of the previous club when the active club changes', async () => {
+    const selecting = facade.getClient(42);
+    http.expectOne(`${url}/42`).flush(ana);
+    await selecting;
+    const loading = facade.listClientBookings(42);
+    http.expectOne((r) => r.url === `${url}/42/bookings`).flush(pageOf([bookingFixture]));
+    await loading;
+
+    switchClub();
+
+    expect(facade.selected()).toBeNull();
+    expect(facade.clientBookings()).toEqual([]);
+    expect(facade.clientBookingsPage()).toBeNull();
   });
 });

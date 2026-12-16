@@ -22,6 +22,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class DeactivateCourtUseCaseTest {
 
+    /** The active club. */
+    private static final Long CLUB = 10L;
+
     @Mock
     private CourtRepository courtRepository;
 
@@ -31,9 +34,9 @@ class DeactivateCourtUseCaseTest {
     @Test
     void softDeletesByDeactivatingTheCourt() {
         var court = court(3L, "Court 3", CourtType.GLASS, false, true);
-        when(courtRepository.findById(3L)).thenReturn(Optional.of(court));
+        when(courtRepository.findByIdAndClubId(3L, CLUB)).thenReturn(Optional.of(court));
 
-        deactivateCourt.execute(3L);
+        deactivateCourt.execute(CLUB, 3L);
 
         assertThat(court.isActive()).isFalse();
         verify(courtRepository, never()).delete(any(Court.class));
@@ -43,17 +46,17 @@ class DeactivateCourtUseCaseTest {
     @Test
     void isIdempotentForAnAlreadyInactiveCourt() {
         var court = court(3L, "Court 3", CourtType.GLASS, false, false);
-        when(courtRepository.findById(3L)).thenReturn(Optional.of(court));
+        when(courtRepository.findByIdAndClubId(3L, CLUB)).thenReturn(Optional.of(court));
 
-        deactivateCourt.execute(3L);
+        deactivateCourt.execute(CLUB, 3L);
 
         assertThat(court.isActive()).isFalse();
     }
 
     @Test
     void throwsNotFoundForAMissingCourt() {
-        when(courtRepository.findById(99L)).thenReturn(Optional.empty());
+        when(courtRepository.findByIdAndClubId(99L, CLUB)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> deactivateCourt.execute(99L)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> deactivateCourt.execute(CLUB, 99L)).isInstanceOf(NotFoundException.class);
     }
 }

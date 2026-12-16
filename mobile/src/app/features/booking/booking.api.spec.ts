@@ -60,4 +60,23 @@ describe('BookingApi', () => {
     api.cancel(7).subscribe();
     expect(http.expectOne(`${base}/bookings/7`).request.method).toBe('DELETE');
   });
+
+  it('cancel resolves to the cancelled booking with its refund (200)', () => {
+    const refund = { credits: 1, amount: 14, reference: 're_mock_1', refundedAt: '2026-06-07T08:00:00Z' };
+    let cancelled: unknown;
+    api.cancel(7).subscribe((booking) => (cancelled = booking));
+
+    http.expectOne(`${base}/bookings/7`).flush(bookingFixture({ id: 7, status: BookingStatus.CANCELLED, refund }));
+
+    expect(cancelled).toEqual(bookingFixture({ id: 7, status: BookingStatus.CANCELLED, refund }));
+  });
+
+  it('cancel resolves to a booking without refund when nothing was refunded', () => {
+    let cancelled: { refund?: unknown } | undefined;
+    api.cancel(7).subscribe((booking) => (cancelled = booking));
+
+    http.expectOne(`${base}/bookings/7`).flush(bookingFixture({ id: 7, status: BookingStatus.CANCELLED }));
+
+    expect(cancelled?.refund).toBeUndefined();
+  });
 });

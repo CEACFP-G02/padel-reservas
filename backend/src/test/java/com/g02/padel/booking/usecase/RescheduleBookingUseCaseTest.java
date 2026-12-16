@@ -40,6 +40,9 @@ import org.junit.jupiter.api.Test;
 /** The booking is on court 3, Tuesday 10:00-12:00. */
 class RescheduleBookingUseCaseTest {
 
+    /** The active club. */
+    private static final Long CLUB = 10L;
+
     private static final LocalDate NEW_DATE = MONDAY.plusDays(3);
     private static final List<TimeSlotRequest> NEW_SLOTS =
             List.of(new TimeSlotRequest(LocalTime.of(18, 0), LocalTime.of(19, 0)));
@@ -60,10 +63,10 @@ class RescheduleBookingUseCaseTest {
         when(users.findByEmail("ana@padel.test")).thenReturn(Optional.of(ana));
         when(users.findByEmail("bob@padel.test")).thenReturn(Optional.of(bob));
         when(users.findByEmail("owner@padel.test")).thenReturn(Optional.of(owner));
-        when(bookings.findById(5001L)).thenReturn(Optional.of(booking));
-        when(bookable.lockCourt(3L, false)).thenReturn(court3);
-        when(bookable.lockCourt(4L, false)).thenReturn(court4);
-        when(bookable.lockCourt(3L, true)).thenReturn(court3);
+        when(bookings.findByIdAndCourtClubId(5001L, CLUB)).thenReturn(Optional.of(booking));
+        when(bookable.lockCourt(CLUB, 3L, false)).thenReturn(court3);
+        when(bookable.lockCourt(CLUB, 4L, false)).thenReturn(court4);
+        when(bookable.lockCourt(CLUB, 3L, true)).thenReturn(court3);
         when(bookable.priced(any(), any(), any(), any())).thenReturn(List.of(
                 BookingSlot.of(LocalTime.of(18, 0), LocalTime.of(19, 0), new BigDecimal("20.00"))));
     }
@@ -71,7 +74,7 @@ class RescheduleBookingUseCaseTest {
     @Test
     void movesTheBookingIntoAFreeSlotAtTheCurrentPriceIgnoringItsOwnSlots() {
         BookingResponse response = useCaseAt(clockAt(MONDAY, "08:00"))
-                .execute(5001L, "ana@padel.test", new RescheduleBookingRequest(null, NEW_DATE, NEW_SLOTS));
+                .execute(CLUB, 5001L, "ana@padel.test", new RescheduleBookingRequest(null, NEW_DATE, NEW_SLOTS));
 
         verify(bookable).priced(court3, NEW_DATE, NEW_SLOTS, 5001L);
         assertThat(response.courtId()).isEqualTo(3L);
@@ -84,7 +87,7 @@ class RescheduleBookingUseCaseTest {
     @Test
     void canMoveToAnotherCourt() {
         BookingResponse response = useCaseAt(clockAt(MONDAY, "08:00"))
-                .execute(5001L, "ana@padel.test", new RescheduleBookingRequest(4L, NEW_DATE, NEW_SLOTS));
+                .execute(CLUB, 5001L, "ana@padel.test", new RescheduleBookingRequest(4L, NEW_DATE, NEW_SLOTS));
 
         verify(bookable).priced(court4, NEW_DATE, NEW_SLOTS, 5001L);
         assertThat(response.courtId()).isEqualTo(4L);
@@ -96,7 +99,7 @@ class RescheduleBookingUseCaseTest {
         when(bookable.priced(any(), any(), any(), any())).thenThrow(new SlotNotAvailableException("taken"));
 
         assertThatThrownBy(() -> useCaseAt(clockAt(MONDAY, "08:00"))
-                .execute(5001L, "ana@padel.test", new RescheduleBookingRequest(4L, NEW_DATE, NEW_SLOTS)))
+                .execute(CLUB, 5001L, "ana@padel.test", new RescheduleBookingRequest(4L, NEW_DATE, NEW_SLOTS)))
                 .isInstanceOf(SlotNotAvailableException.class);
         assertThat(booking.getCourt()).isSameAs(court3);
         assertThat(booking.getDate()).isEqualTo(MONDAY.plusDays(1));
@@ -106,7 +109,7 @@ class RescheduleBookingUseCaseTest {
     @Test
     void aClientCannotRescheduleWithinTheMinimumNotice() {
         assertThatThrownBy(() -> useCaseAt(clockAt(MONDAY, "11:00"))
-                .execute(5001L, "ana@padel.test", new RescheduleBookingRequest(null, NEW_DATE, NEW_SLOTS)))
+                .execute(CLUB, 5001L, "ana@padel.test", new RescheduleBookingRequest(null, NEW_DATE, NEW_SLOTS)))
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("Bookings can only be cancelled or changed at least 24 hours before they start");
         verify(bookable, never()).priced(any(), any(), any(), any());
@@ -115,7 +118,7 @@ class RescheduleBookingUseCaseTest {
     @Test
     void theOwnerMayRescheduleLate() {
         useCaseAt(clockAt(MONDAY, "11:00"))
-                .execute(5001L, "owner@padel.test", new RescheduleBookingRequest(null, NEW_DATE, NEW_SLOTS));
+                .execute(CLUB, 5001L, "owner@padel.test", new RescheduleBookingRequest(null, NEW_DATE, NEW_SLOTS));
 
         assertThat(booking.getDate()).isEqualTo(NEW_DATE);
     }
@@ -123,7 +126,7 @@ class RescheduleBookingUseCaseTest {
     @Test
     void aClientCannotRescheduleSomeoneElsesBooking() {
         assertThatThrownBy(() -> useCaseAt(clockAt(MONDAY, "08:00"))
-                .execute(5001L, "bob@padel.test", new RescheduleBookingRequest(null, NEW_DATE, NEW_SLOTS)))
+                .execute(CLUB, 5001L, "bob@padel.test", new RescheduleBookingRequest(null, NEW_DATE, NEW_SLOTS)))
                 .isInstanceOf(NotFoundException.class).hasMessage("Booking 5001 not found");
     }
 
@@ -132,9 +135,56 @@ class RescheduleBookingUseCaseTest {
         booking.cancel(MONDAY.atTime(7, 0));
 
         assertThatThrownBy(() -> useCaseAt(clockAt(MONDAY, "08:00"))
-                .execute(5001L, "ana@padel.test", new RescheduleBookingRequest(null, NEW_DATE, NEW_SLOTS)))
+                .execute(CLUB, 5001L, "ana@padel.test", new RescheduleBookingRequest(null, NEW_DATE, NEW_SLOTS)))
                 .isInstanceOf(ConflictException.class).hasMessage("Booking 5001 is CANCELLED");
         verify(bookable, never()).priced(any(), any(), any(), any());
+    }
+
+    /** Paid in the app: 1 credit + 16.00 to the card for the 32.00 of two 16.00 slots. */
+    private void paidInTheApp() {
+        booking.setCreditsUsed(1);
+        booking.setAmountCharged(new BigDecimal("16.00"));
+        booking.setChargeReference("ch_mock_1");
+    }
+
+    @Test
+    void aPaidBookingMovesWhenTheNewSlotsCostWhatItPaid() {
+        paidInTheApp();
+        when(bookable.priced(any(), any(), any(), any())).thenReturn(List.of(
+                BookingSlot.of(LocalTime.of(18, 0), LocalTime.of(19, 0), new BigDecimal("16.00")),
+                BookingSlot.of(LocalTime.of(19, 0), LocalTime.of(20, 0), new BigDecimal("16.00"))));
+
+        BookingResponse response = useCaseAt(clockAt(MONDAY, "08:00"))
+                .execute(CLUB, 5001L, "ana@padel.test", new RescheduleBookingRequest(null, NEW_DATE, NEW_SLOTS));
+
+        assertThat(response.date()).isEqualTo(NEW_DATE);
+        assertThat(response.totalPrice()).isEqualByComparingTo("32.00");
+        assertThat(booking.getCreditsUsed()).isEqualTo(1);
+        assertThat(booking.getAmountCharged()).isEqualByComparingTo("16.00");
+    }
+
+    @Test
+    void aPaidBookingCannotMoveToSlotsWithAnotherTotalAndStaysAsItWas() {
+        paidInTheApp();
+
+        assertThatThrownBy(() -> useCaseAt(clockAt(MONDAY, "08:00"))
+                .execute(CLUB, 5001L, "ana@padel.test", new RescheduleBookingRequest(null, NEW_DATE, NEW_SLOTS)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("The new slots cost 20.00 but the booking paid 32.00: "
+                        + "rescheduling cannot charge or refund money");
+        assertThat(booking.getDate()).isEqualTo(MONDAY.plusDays(1));
+        assertThat(booking.getSlots()).hasSize(2);
+        assertThat(booking.getTotalPrice()).isEqualByComparingTo("32.00");
+    }
+
+    @Test
+    void aCancelledPaidBookingIsAConflictBeforeTheMoneyRule() {
+        paidInTheApp();
+        booking.cancel(MONDAY.atTime(7, 0));
+
+        assertThatThrownBy(() -> useCaseAt(clockAt(MONDAY, "08:00"))
+                .execute(CLUB, 5001L, "ana@padel.test", new RescheduleBookingRequest(null, NEW_DATE, NEW_SLOTS)))
+                .isInstanceOf(ConflictException.class).hasMessage("Booking 5001 is CANCELLED");
     }
 
     private RescheduleBookingUseCase useCaseAt(Clock clock) {

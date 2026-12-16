@@ -11,14 +11,18 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 public interface CourtRepository extends JpaRepository<Court, Long>, JpaSpecificationExecutor<Court> {
 
-    List<Court> findByActiveTrue();
+    List<Court> findByClubIdAndActiveTrue(Long clubId);
+
+    Optional<Court> findByIdAndClubId(Long id, Long clubId);
+
+    boolean existsByIdAndClubId(Long id, Long clubId);
 
     /** Locks the court row for the rest of the transaction, serializing bookings on that court. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT c FROM Court c WHERE c.id = :id")
-    Optional<Court> findByIdForUpdate(@Param("id") Long id);
+    @Query("SELECT c FROM Court c WHERE c.id = :id AND c.club.id = :clubId")
+    Optional<Court> findByIdAndClubIdForUpdate(@Param("id") Long id, @Param("clubId") Long clubId);
 
-    boolean existsByNameIgnoreCase(String name);
+    boolean existsByClubIdAndNameIgnoreCase(Long clubId, String name);
 
-    boolean existsByNameIgnoreCaseAndIdNot(String name, Long id);
+    boolean existsByClubIdAndNameIgnoreCaseAndIdNot(Long clubId, String name, Long id);
 }

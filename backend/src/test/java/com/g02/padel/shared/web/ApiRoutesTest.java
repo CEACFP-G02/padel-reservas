@@ -4,10 +4,13 @@ import com.g02.padel.auth.usecase.UpdateProfileUseCase;
 import com.g02.padel.booking.usecase.CancelBookingUseCase;
 import com.g02.padel.booking.usecase.ListBookingsUseCase;
 import com.g02.padel.booking.usecase.RescheduleBookingUseCase;
+import com.g02.padel.club.ActiveClub;
+import com.g02.padel.club.ResolveActiveClub;
 import com.g02.padel.court.usecase.DeactivateCourtUseCase;
 import com.g02.padel.court.usecase.UpdateCourtUseCase;
 import com.g02.padel.courtblock.usecase.RemoveBlockUseCase;
 import com.g02.padel.user.usecase.UpdateClientUseCase;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -39,6 +42,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WithMockUser(username = "owner@padel.test", roles = "OWNER")
 class ApiRoutesTest {
 
+    /** The active club. */
+    private static final Long CLUB = 10L;
+
     @Autowired
     private MockMvc mvc;
 
@@ -61,10 +67,18 @@ class ApiRoutesTest {
     @MockBean
     private UpdateProfileUseCase updateProfile;
 
+    @MockBean
+    private ResolveActiveClub resolveActiveClub;
+
+    @BeforeEach
+    void theActiveClub() {
+        when(resolveActiveClub.execute(any(), any(), any())).thenReturn(new ActiveClub(CLUB));
+    }
+
     @Test
     void cancelsBookingWithDelete() throws Exception {
-        mvc.perform(delete("/api/v1/bookings/7")).andExpect(status().isNoContent());
-        verify(cancelBooking).execute(7L, "owner@padel.test");
+        mvc.perform(delete("/api/v1/bookings/7")).andExpect(status().isOk());
+        verify(cancelBooking).execute(CLUB, 7L, "owner@padel.test");
     }
 
     @Test
@@ -73,7 +87,7 @@ class ApiRoutesTest {
                         { "date": "2999-06-08", "slots": [ { "start": "07:00", "end": "08:00" } ] }
                         """))
                 .andExpect(status().isOk());
-        verify(rescheduleBooking).execute(eq(7L), eq("owner@padel.test"), any());
+        verify(rescheduleBooking).execute(eq(CLUB), eq(7L), eq("owner@padel.test"), any());
     }
 
     @Test
@@ -88,10 +102,10 @@ class ApiRoutesTest {
                         { "indoor": true }
                         """))
                 .andExpect(status().isOk());
-        verify(updateCourt).execute(eq(3L), any());
+        verify(updateCourt).execute(eq(CLUB), eq(3L), any());
 
         mvc.perform(delete("/api/v1/courts/3")).andExpect(status().isNoContent());
-        verify(deactivateCourt).execute(3L);
+        verify(deactivateCourt).execute(CLUB, 3L);
     }
 
     @Test
@@ -107,7 +121,7 @@ class ApiRoutesTest {
                         { "phone": "600000000" }
                         """))
                 .andExpect(status().isOk());
-        verify(updateClient).execute(eq(42L), any());
+        verify(updateClient).execute(eq(CLUB), eq(42L), any());
 
         mvc.perform(put("/api/v1/users/42").contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isMethodNotAllowed());
@@ -116,14 +130,14 @@ class ApiRoutesTest {
     @Test
     void removesCourtBlockAtTopLevelPath() throws Exception {
         mvc.perform(delete("/api/v1/court-blocks/9")).andExpect(status().isNoContent());
-        verify(removeBlock).execute(9L);
+        verify(removeBlock).execute(CLUB, 9L);
 
         mvc.perform(delete("/api/v1/courts/3/blocks/9")).andExpect(status().isNotFound());
     }
 
     @Test
     void listsAClientsBookingsPaginated() throws Exception {
-        when(listClientBookings.execute(42L, PageRequest.of(1, 5))).thenReturn(Page.empty(PageRequest.of(1, 5)));
+        when(listClientBookings.execute(CLUB, 42L, PageRequest.of(1, 5))).thenReturn(Page.empty(PageRequest.of(1, 5)));
 
         mvc.perform(get("/api/v1/users/42/bookings").param("page", "1").param("size", "5"))
                 .andExpect(status().isOk())

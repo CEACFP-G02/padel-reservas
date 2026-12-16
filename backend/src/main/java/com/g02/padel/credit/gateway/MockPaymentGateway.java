@@ -10,7 +10,8 @@ import org.springframework.stereotype.Component;
 /**
  * Mocked payment gateway: no network calls and no real money. Cards must have 13–19 digits and pass the Luhn
  * check; charges are approved, except for cards whose number ends in {@code 0000}, which are declined (see the
- * test cards in docs/api.md). The decision is carried by the token, so the card number is never kept.
+ * test cards in docs/api.md). The decision is carried by the token, so the card number is never kept. Refunds of
+ * its own charges always succeed.
  */
 @Component
 public class MockPaymentGateway implements PaymentGateway {
@@ -18,6 +19,7 @@ public class MockPaymentGateway implements PaymentGateway {
     private static final String TOKEN_PREFIX = "tok_mock_";
     private static final String DECLINE_PREFIX = TOKEN_PREFIX + "decline_";
     private static final String DECLINED_SUFFIX = "0000";
+    private static final String CHARGE_PREFIX = "ch_mock_";
 
     private final Clock clock;
 
@@ -50,7 +52,18 @@ public class MockPaymentGateway implements PaymentGateway {
             throw new IllegalArgumentException("Charge amount must be positive");
         }
         ChargeStatus status = token.startsWith(DECLINE_PREFIX) ? ChargeStatus.DECLINED : ChargeStatus.APPROVED;
-        return new ChargeResult(status, "ch_mock_" + UUID.randomUUID());
+        return new ChargeResult(status, CHARGE_PREFIX + UUID.randomUUID());
+    }
+
+    @Override
+    public RefundResult refund(String chargeReference, BigDecimal amount) {
+        if (chargeReference == null || !chargeReference.startsWith(CHARGE_PREFIX)) {
+            throw new IllegalArgumentException("Unknown charge reference");
+        }
+        if (amount == null || amount.signum() <= 0) {
+            throw new IllegalArgumentException("Refund amount must be positive");
+        }
+        return new RefundResult("re_mock_" + UUID.randomUUID());
     }
 
     /** The card number without spaces or dashes, if it is a plausible one; never echoed in the error. */

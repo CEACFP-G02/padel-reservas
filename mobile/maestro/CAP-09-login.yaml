@@ -1,0 +1,33 @@
+appId: com.g02.padelreservas
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Iniciar sesión"
+    timeout: 30000
+# ion-input labels are not exposed to accessibility; Ionic's auto ids are.
+- tapOn:
+    id: "ion-input-\\d+"
+    index: 0
+- inputText: ${CLIENT_EMAIL}
+- hideKeyboard
+- waitForAnimationToEnd
+- takeScreenshot: CAP-09-login
+# Log in so the next flows continue the session.
+- tapOn:
+    id: "ion-input-\\d+"
+    index: 1
+- inputText: ${CLIENT_PASSWORD}
+- hideKeyboard
+- tapOn: "Entrar"
+# A client of several clubs without an active one picks it first; one with a single club goes straight on.
+- extendedWaitUntil:
+    visible: "Pistas a la vez|Elige tu club"
+    timeout: 20000
+- runFlow:
+    when:
+      visible: "Elige tu club"
+    file: _choose-club.yaml
+- extendedWaitUntil:
+    visible: "Pistas a la vez"
+    timeout: 20000

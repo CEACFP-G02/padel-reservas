@@ -4,6 +4,7 @@ import com.g02.padel.availability.dto.AvailabilityResponse;
 import com.g02.padel.availability.dto.CourtDayAvailabilityResponse;
 import com.g02.padel.availability.usecase.GetAvailabilityUseCase;
 import com.g02.padel.availability.usecase.GetCourtDayAvailabilityUseCase;
+import com.g02.padel.club.ActiveClub;
 import com.g02.padel.shared.security.CurrentRole;
 import org.springframework.security.core.Authentication;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -30,16 +31,18 @@ public class AvailabilityController {
 
     @GetMapping("/availability")
     public AvailabilityResponse availability(
+            ActiveClub club,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(defaultValue = "1") int courts) {
-        return getAvailability.execute(date, courts);
+        return getAvailability.execute(club.id(), date, courts);
     }
 
     @GetMapping("/courts/{courtId}/availability")
     public CourtDayAvailabilityResponse courtDayAvailability(
+            ActiveClub club,
             @PathVariable Long courtId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             Authentication authentication) {
-        return getCourtDayAvailability.execute(courtId, date, CurrentRole.of(authentication));
+        return getCourtDayAvailability.execute(club.id(), courtId, date, CurrentRole.of(authentication));
     }
 }

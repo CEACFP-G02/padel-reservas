@@ -8,7 +8,7 @@ import com.g02.padel.user.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** UC (client): the caller's credit balance, the sum of their credit transactions. */
+/** UC (client): the caller's credit balance in a club, the sum of their credit transactions there. */
 @Service
 public class GetCreditBalanceUseCase {
 
@@ -22,9 +22,9 @@ public class GetCreditBalanceUseCase {
     }
 
     @Transactional(readOnly = true)
-    public CreditBalanceResponse execute(String requesterEmail) {
+    public CreditBalanceResponse execute(Long clubId, String requesterEmail) {
         User user = userRepository.findByEmail(requesterEmail)
                 .orElseThrow(() -> NotFoundException.of("User", requesterEmail));
-        return new CreditBalanceResponse(creditTransactionRepository.sumCreditsByUserId(user.getId()));
+        return new CreditBalanceResponse(creditTransactionRepository.sumCreditsByUserIdAndClubId(user.getId(), clubId));
     }
 }

@@ -7,6 +7,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.g02.padel.booking.Booking;
 import com.g02.padel.booking.BookingRepository;
 import com.g02.padel.booking.BookingSlot;
+import com.g02.padel.club.ClubMembership;
+import com.g02.padel.club.ClubMembershipRepository;
+import com.g02.padel.club.ClubRepository;
 import com.g02.padel.court.Court;
 import com.g02.padel.court.CourtRepository;
 import com.g02.padel.courtblock.CourtBlock;
@@ -56,12 +59,22 @@ class AvailabilityIntegrationTest {
     private CourtBlockRepository courtBlockRepository;
     @Autowired
     private UserRepository userRepository;
+    @Autowired
+    private ClubRepository clubs;
+    @Autowired
+    private ClubMembershipRepository memberships;
 
     private Court first;
     private Court second;
 
     @BeforeEach
-    void twoCourtsOpenFromEightToEleven() {
+    void setUp() {
+        User ana = new User();
+        ana.setEmail("ana@padel.test");
+        ana.setPasswordHash("x");
+        ana.setName("Ana");
+        ana.setRole(Role.CLIENT);
+        memberships.save(ClubMembership.of(userRepository.save(ana), clubs.defaultClub()));
         // Courts left by other tests must not take part in the club-wide search.
         courtRepository.findAll().forEach(c -> c.setActive(false));
         first = courtOpenOn(DATE, "08:00", "11:00");
@@ -129,6 +142,7 @@ class AvailabilityIntegrationTest {
 
     private Court courtOpenOn(LocalDate date, String open, String close) {
         var court = new Court();
+        court.setClub(clubs.defaultClub());
         court.setName("Court " + UUID.randomUUID());
         court.setType(CourtType.GLASS);
         court = courtRepository.save(court);
@@ -170,6 +184,8 @@ class AvailabilityIntegrationTest {
         user.setPasswordHash("x");
         user.setName("Demo Client");
         user.setRole(Role.CLIENT);
-        return userRepository.save(user);
+        user = userRepository.save(user);
+        memberships.save(ClubMembership.of(user, clubs.defaultClub()));
+        return user;
     }
 }

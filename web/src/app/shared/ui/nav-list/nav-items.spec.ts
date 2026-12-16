@@ -19,6 +19,7 @@ describe('navItems', () => {
       'Bloqueos',
       'Reservas',
       'Packs de crédito',
+      'Clubes',
     ]);
   });
 
@@ -28,12 +29,18 @@ describe('navItems', () => {
     expect(active('/bookings/3#x')).toEqual(['Reservas']);
     expect(active('/availability')).toEqual(['Ocupación']);
     expect(active('/credit-packs')).toEqual(['Packs de crédito']);
+    expect(active('/blocks')).toEqual(['Bloqueos']);
+    expect(active('/schedules')).toEqual(['Horarios']);
+    expect(active('/clubs')).toEqual(['Clubes']);
+  });
+
+  it('links Clubes to the club management page', () => {
+    expect(linkOf('/dashboard', 'Clubes')).toBe('/clubs');
   });
 
   it('highlights Pistas on the court list and a court detail only', () => {
     expect(active('/courts')).toEqual(['Pistas']);
     expect(active('/courts/4')).toEqual(['Pistas']);
-    expect(active('/courts/4/schedule')).toEqual(['Horarios']);
     expect(active('/courts/4/blocks')).toEqual(['Bloqueos']);
   });
 
@@ -41,15 +48,15 @@ describe('navItems', () => {
     expect(linkOf('/dashboard', 'Packs de crédito')).toBe('/credit-packs');
   });
 
-  it('sends Horarios and Bloqueos to the court list to pick a court when none is in context', () => {
-    expect(linkOf('/dashboard', 'Horarios')).toBe('/courts');
-    expect(linkOf('/dashboard', 'Bloqueos')).toBe('/courts');
+  it('always links Horarios to the weekly matrix of every court', () => {
+    for (const url of ['/dashboard', '/courts', '/courts/4', '/courts/4/blocks']) {
+      expect(linkOf(url, 'Horarios')).toBe('/schedules');
+    }
   });
 
-  it('links Horarios and Bloqueos to the court in context', () => {
-    for (const url of ['/courts/4', '/courts/4/schedule', '/courts/4/blocks']) {
-      expect(linkOf(url, 'Horarios')).toBe('/courts/4/schedule');
-      expect(linkOf(url, 'Bloqueos')).toBe('/courts/4/blocks');
+  it('always links Bloqueos to the blocks page of every court', () => {
+    for (const url of ['/dashboard', '/courts', '/courts/4', '/courts/4/blocks']) {
+      expect(linkOf(url, 'Bloqueos')).toBe('/blocks');
     }
   });
 

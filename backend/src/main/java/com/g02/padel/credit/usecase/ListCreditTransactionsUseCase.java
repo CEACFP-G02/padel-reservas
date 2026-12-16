@@ -12,7 +12,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** UC (client): the caller's credit transactions, most recent first (a requested sort is ignored). */
+/** UC (client): the caller's credit transactions in a club, most recent first (a requested sort is ignored). */
 @Service
 public class ListCreditTransactionsUseCase {
 
@@ -26,11 +26,11 @@ public class ListCreditTransactionsUseCase {
     }
 
     @Transactional(readOnly = true)
-    public Page<CreditTransactionResponse> execute(String requesterEmail, Pageable pageable) {
+    public Page<CreditTransactionResponse> execute(Long clubId, String requesterEmail, Pageable pageable) {
         User user = userRepository.findByEmail(requesterEmail)
                 .orElseThrow(() -> NotFoundException.of("User", requesterEmail));
         Pageable page = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
-        return creditTransactionRepository.findByUserIdOrderByCreatedAtDescIdDesc(user.getId(), page)
+        return creditTransactionRepository.findByUserIdAndClubIdOrderByCreatedAtDescIdDesc(user.getId(), clubId, page)
                 .map(CreditTransactionMapper::toResponse);
     }
 }

@@ -48,6 +48,7 @@ public class SecurityConfig {
                 .exceptionHandling(eh -> eh.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/clubs/public").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/courts", "/api/v1/courts/*",
                                 "/api/v1/availability", "/api/v1/courts/*/availability")
                         .hasAnyRole(Role.OWNER.name(), Role.CLIENT.name())

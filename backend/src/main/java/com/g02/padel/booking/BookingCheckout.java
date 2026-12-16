@@ -52,13 +52,14 @@ public class BookingCheckout {
     /**
      * Decides the split and checks the card, before anything is written.
      *
+     * @param clubId the club of the court: only credit of that club pays
      * @throws IllegalArgumentException a money remainder without {@code paymentMethodId} (400)
      * @throws NotFoundException        the card is missing, removed or someone else's (404)
      */
-    public Plan plan(User client, List<BookingSlot> slots, Long paymentMethodId) {
+    public Plan plan(User client, List<BookingSlot> slots, Long paymentMethodId, Long clubId) {
         // Locking the client serializes their bookings, so two of them cannot spend the same credit.
         userRepository.findByIdForUpdate(client.getId());
-        long balance = creditTransactionRepository.sumCreditsByUserId(client.getId());
+        long balance = creditTransactionRepository.sumCreditsByUserIdAndClubId(client.getId(), clubId);
         int credits = (int) Math.min(Math.max(balance, 0), slots.size());
         List<BookingSlot> inMoney = slots.stream()
                 .sorted(Comparator.comparing(BookingSlot::getStartTime))
@@ -88,6 +89,7 @@ public class BookingCheckout {
         if (plan.creditsUsed() > 0) {
             CreditTransaction consumption = new CreditTransaction();
             consumption.setUser(plan.client());
+            consumption.setClub(booking.getCourt().getClub());
             consumption.setType(CreditTransactionType.CONSUMPTION);
             consumption.setCredits(-plan.creditsUsed());
             consumption.setBookingId(booking.getId());

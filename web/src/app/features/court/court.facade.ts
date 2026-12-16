@@ -10,6 +10,7 @@ import {
   PageMeta,
   UpdateCourtRequest,
 } from '../../shared/models';
+import { whenClubSwitches } from '../../core/club/club-switch';
 import { CourtApi } from './court.api';
 
 export type CourtField = 'name' | 'type' | 'indoor' | 'active';
@@ -72,6 +73,15 @@ export class CourtFacade {
   readonly loading = this._loading.asReadonly();
   readonly error = this._error.asReadonly();
   readonly activeCourts = computed(() => this._courts().filter((court) => court.active));
+
+  constructor() {
+    whenClubSwitches(() => this.onClubSwitch());
+  }
+
+  /** Forgets the court shown in detail, of the previous club. */
+  onClubSwitch(): void {
+    this._selected.set(null);
+  }
 
   /** UC: List courts (type/active filters + pagination). OWNER sees active and inactive courts. */
   async listCourts(filters: CourtFilters = {}): Promise<void> {

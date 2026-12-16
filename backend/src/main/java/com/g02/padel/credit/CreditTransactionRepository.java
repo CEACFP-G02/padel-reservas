@@ -8,9 +8,15 @@ import org.springframework.data.repository.query.Param;
 
 public interface CreditTransactionRepository extends JpaRepository<CreditTransaction, Long> {
 
-    /** The client's balance: the running sum of their transactions ({@code 0} without any). */
-    @Query("SELECT COALESCE(SUM(t.credits), 0) FROM CreditTransaction t WHERE t.user.id = :userId")
-    long sumCreditsByUserId(@Param("userId") Long userId);
+    /**
+     * The client's balance in a club: the running sum of their transactions there ({@code 0} without any).
+     */
+    @Query("SELECT COALESCE(SUM(t.credits), 0) FROM CreditTransaction t "
+            + "WHERE t.user.id = :userId AND t.club.id = :clubId")
+    long sumCreditsByUserIdAndClubId(@Param("userId") Long userId, @Param("clubId") Long clubId);
 
-    Page<CreditTransaction> findByUserIdOrderByCreatedAtDescIdDesc(Long userId, Pageable pageable);
+    Page<CreditTransaction> findByUserIdAndClubIdOrderByCreatedAtDescIdDesc(Long userId, Long clubId,
+                                                                            Pageable pageable);
+
+    boolean existsByUserId(Long userId);
 }

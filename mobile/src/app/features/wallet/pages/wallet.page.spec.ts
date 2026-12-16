@@ -4,9 +4,12 @@ import { provideRouter } from '@angular/router';
 import { ToastController, provideIonicAngular } from '@ionic/angular';
 
 import { CreditPackOffer, CreditTransaction, PaymentMethod } from '../../../shared/models';
+import { PaymentProgressService } from '../../../shared/payment/payment-progress.service';
+import { fakePaymentProgress } from '../../../testing/fake-payment-progress';
 import { textOf } from '../../../testing/text';
 import { PaymentMethodFacade } from '../../payment-method/payment-method.facade';
 import { WalletFacade } from '../wallet.facade';
+import { ActiveClubStore } from '../../../core/club/active-club.store';
 import { WalletPage } from './wallet.page';
 
 describe('WalletPage', () => {
@@ -30,12 +33,14 @@ describe('WalletPage', () => {
     loading: ReturnType<typeof signal<boolean>>;
     error: ReturnType<typeof signal<string | null>>;
     purchaseError: ReturnType<typeof signal<string | null>>;
+    purchaseFailure: ReturnType<typeof signal<'declined' | 'rejected' | 'failed' | null>>;
     loadWallet: ReturnType<typeof vi.fn>;
     buyPack: ReturnType<typeof vi.fn>;
   };
   let methods: ReturnType<typeof signal<PaymentMethod[]>>;
   let listMethods: ReturnType<typeof vi.fn>;
   let toastCreate: ReturnType<typeof vi.fn>;
+  let payment: ReturnType<typeof fakePaymentProgress>;
 
   beforeEach(() => {
     wallet = {
@@ -45,12 +50,14 @@ describe('WalletPage', () => {
       loading: signal(false),
       error: signal<string | null>(null),
       purchaseError: signal<string | null>(null),
+      purchaseFailure: signal<'declined' | 'rejected' | 'failed' | null>(null),
       loadWallet: vi.fn().mockResolvedValue(undefined),
       buyPack: vi.fn().mockResolvedValue(true),
     };
     methods = signal([visa, master]);
     listMethods = vi.fn().mockResolvedValue(undefined);
     toastCreate = vi.fn().mockResolvedValue({ present: vi.fn() });
+    payment = fakePaymentProgress();
   });
 
   function render() {
@@ -62,6 +69,7 @@ describe('WalletPage', () => {
         { provide: WalletFacade, useValue: wallet },
         { provide: PaymentMethodFacade, useValue: { methods, listMethods } },
         { provide: ToastController, useValue: { create: toastCreate } },
+        { provide: PaymentProgressService, useValue: payment },
       ],
     });
     const fixture = TestBed.createComponent(WalletPage);
@@ -89,6 +97,23 @@ describe('WalletPage', () => {
       'Reserva 9 jun 2026 −1',
       'Compra de pack de 10 8 jun 2026 · 140,00 € +10',
     ]);
+  });
+
+  it('labels a refund "Devolución" with a + sign, styled like a purchase', () => {
+    wallet.transactions.set([
+      { id: 33, type: 'REFUND', credits: 1, amount: null, packSize: null, paymentMethodId: null, createdAt: '2026-06-10T09:00:00Z' },
+      ...transactions,
+    ]);
+    const element = render().nativeElement as HTMLElement;
+
+    expect(all(element, 'transaction')).toEqual([
+      'Devolución 10 jun 2026 +1',
+      'Reserva 9 jun 2026 −1',
+      'Compra de pack de 10 8 jun 2026 · 140,00 € +10',
+    ]);
+    const notes = element.querySelectorAll('[data-testid="transaction"] .credits');
+    expect(notes[0].classList.contains('negative')).toBe(false);
+    expect(notes[1].classList.contains('negative')).toBe(true);
   });
 
   it('lists the four packs with price and price per reservation', () => {
@@ -149,6 +174,86 @@ describe('WalletPage', () => {
     expect(toastCreate).not.toHaveBeenCalled();
   });
 
+  describe('paying through the bank progress', () => {
+    async function buy(fixture: ReturnType<typeof render>, packId = 2) {
+      fixture.componentInstance['packId'].set(packId);
+      fixture.detectChanges();
+      click(fixture.nativeElement as HTMLElement, '[data-testid="buy"]');
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+
+    it('Comprar runs the purchase inside the progress with the pack price and the chosen card', async () => {
+      const fixture = render();
+      await buy(fixture);
+
+      expect(payment.run).toHaveBeenCalledWith(
+        expect.objectContaining({ amount: 140, method: { brand: 'VISA', last4: '4242' } }),
+      );
+      expect(wallet.buyPack).toHaveBeenCalledWith(2, 7);
+    });
+
+    it('after Aceptar the purchase is confirmed as before and the pack unselected', async () => {
+      const fixture = render();
+      await buy(fixture);
+
+      expect(toastCreate).toHaveBeenCalledWith(expect.objectContaining({ message: '¡Listo! Has añadido 10 créditos.' }));
+      expect(fixture.componentInstance['packId']()).toBeNull();
+    });
+
+    it('a declined card throws a declined PaymentError with the Spanish message', async () => {
+      wallet.buyPack.mockImplementation(async () => {
+        wallet.purchaseError.set('Pago rechazado: no se han añadido créditos. Prueba con otra tarjeta.');
+        wallet.purchaseFailure.set('declined');
+        return false;
+      });
+      let thrown: unknown;
+      payment.run.mockImplementation(async (request) => {
+        try {
+          await request.action();
+        } catch (error) {
+          thrown = error;
+        }
+        return { status: 'declined', message: (thrown as Error).message };
+      });
+      const fixture = render();
+      await buy(fixture);
+
+      expect(thrown).toEqual(expect.objectContaining({ kind: 'declined', message: 'Pago rechazado: no se han añadido créditos. Prueba con otra tarjeta.' }));
+    });
+
+    it('Cambiar tarjeta returns to the card choice, highlighted, with no confirmation', async () => {
+      payment.run.mockResolvedValue({ status: 'declined', message: 'Pago rechazado.' });
+      const fixture = render();
+      await buy(fixture);
+
+      const cards = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="card-options"]')!;
+      expect(cards.classList).toContain('attention');
+      expect(toastCreate).not.toHaveBeenCalled();
+      expect(fixture.componentInstance['packId']()).toBe(2);
+    });
+
+    it('closing a failed payment confirms nothing and does not highlight the cards', async () => {
+      payment.run.mockResolvedValue({ status: 'error', message: 'No se pudo completar la compra.' });
+      const fixture = render();
+      await buy(fixture);
+
+      const cards = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="card-options"]')!;
+      expect(cards.classList).not.toContain('attention');
+      expect(toastCreate).not.toHaveBeenCalled();
+    });
+
+    it('a free pack is not charged, so it skips the bank progress', async () => {
+      wallet.packs.set([{ id: 9, size: 5, price: 0, pricePerReservation: 0 }]);
+      const fixture = render();
+      await buy(fixture, 9);
+
+      expect(payment.run).not.toHaveBeenCalled();
+      expect(wallet.buyPack).toHaveBeenCalledWith(9, 7);
+      expect(toastCreate).toHaveBeenCalled();
+    });
+  });
+
   it('without cards, asks to add one before buying', () => {
     methods.set([]);
     const fixture = render();
@@ -165,5 +270,19 @@ describe('WalletPage', () => {
 
     expect(element.querySelector('[data-testid="cards-link"]')?.getAttribute('routerLink')).toBe('cards');
     expect(textOf(element.querySelector('[data-testid="cards-link"]'))).toContain('Mis tarjetas');
+  });
+
+  it('reloads the wallet on entering only after the active club changed', () => {
+    const fixture = render();
+    wallet.loadWallet.mockClear();
+
+    fixture.componentInstance.ionViewWillEnter();
+    expect(wallet.loadWallet).not.toHaveBeenCalled();
+
+    const store = TestBed.inject(ActiveClubStore);
+    store.select((store.activeClubId() ?? 0) + 1);
+    fixture.componentInstance.ionViewWillEnter();
+    expect(wallet.loadWallet).toHaveBeenCalledTimes(1);
+    localStorage.clear();
   });
 });

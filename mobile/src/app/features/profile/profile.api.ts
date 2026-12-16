@@ -5,7 +5,7 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { UpdateProfileRequest, User } from '../../shared/models';
 
-/** Self profile via `/auth/me` (docs/api.md#users--clients--apiv1users). */
+/** Own profile via `GET` / `PATCH /auth/me` (docs/api.md#auth--apiv1auth). */
 @Injectable({ providedIn: 'root' })
 export class ProfileApi {
   private readonly http = inject(HttpClient);
@@ -15,6 +15,7 @@ export class ProfileApi {
     return this.http.get<User>(this.meUrl);
   }
 
+  /** Resolves to the updated user. */
   updateMe(body: UpdateProfileRequest): Observable<User> {
     return this.http.patch<User>(this.meUrl, body);
   }

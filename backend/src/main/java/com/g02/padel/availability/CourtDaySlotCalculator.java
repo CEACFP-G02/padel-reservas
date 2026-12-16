@@ -6,6 +6,7 @@ import com.g02.padel.schedule.OpeningHours;
 import com.g02.padel.schedule.Schedule;
 import com.g02.padel.shared.enums.BookingStatus;
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -40,7 +41,7 @@ public class CourtDaySlotCalculator {
 
     /** As {@link #slotsOf(Schedule, LocalDate)}, but the slots of {@code ignoredBookingId} count as free (reschedule). */
     public List<DaySlot> slotsOf(Schedule schedule, LocalDate date, Long ignoredBookingId) {
-        List<Range> grid = split(schedule, date);
+        List<Range> grid = split(schedule, date.getDayOfWeek());
         if (grid.isEmpty()) {
             return List.of();
         }
@@ -61,16 +62,34 @@ public class CourtDaySlotCalculator {
      * many of those a non-cancelled booking takes (same overlap rule as {@link #slotsOf}).
      */
     public DayOccupancy occupancyOf(Schedule schedule, LocalDate date) {
-        List<Range> grid = split(schedule, date);
+        List<SlotState> states = statesOf(schedule, date);
+        int bookable = (int) states.stream().filter(s -> s.status() != SlotStatus.BLOCKED).count();
+        int taken = (int) states.stream().filter(s -> s.status() == SlotStatus.BOOKED).count();
+        return new DayOccupancy(bookable, taken);
+    }
+
+    /**
+     * Each schedule slot of a court's day, independent of the clock: {@code BLOCKED} if a block overlaps it, else
+     * {@code BOOKED} if a non-cancelled booking slot overlaps it, else {@code FREE}.
+     */
+    public List<SlotState> statesOf(Schedule schedule, LocalDate date) {
+        List<Range> grid = split(schedule, date.getDayOfWeek());
         if (grid.isEmpty()) {
-            return new DayOccupancy(0, 0);
+            return List.of();
         }
         Long courtId = schedule.getCourt().getId();
         List<Range> blocked = blockedRanges(courtId, date);
         List<Range> booked = bookedRanges(courtId, date, null);
-        List<Range> bookable = grid.stream().filter(slot -> blocked.stream().noneMatch(slot::overlaps)).toList();
-        int taken = (int) bookable.stream().filter(slot -> booked.stream().anyMatch(slot::overlaps)).count();
-        return new DayOccupancy(bookable.size(), taken);
+        return grid.stream()
+                .map(slot -> new SlotState(slot.start(), slot.end(),
+                        blocked.stream().anyMatch(slot::overlaps) ? SlotStatus.BLOCKED
+                                : booked.stream().anyMatch(slot::overlaps) ? SlotStatus.BOOKED : SlotStatus.FREE))
+                .toList();
+    }
+
+    /** How many schedule slots a court has on that weekday (before blocks or bookings); queries nothing. */
+    public int slotCount(Schedule schedule, DayOfWeek dayOfWeek) {
+        return split(schedule, dayOfWeek).size();
     }
 
     private List<Range> bookedRanges(Long courtId, LocalDate date, Long ignoredBookingId) {
@@ -88,10 +107,10 @@ public class CourtDaySlotCalculator {
                 .toList();
     }
 
-    private static List<Range> split(Schedule schedule, LocalDate date) {
+    private static List<Range> split(Schedule schedule, DayOfWeek dayOfWeek) {
         List<Range> slots = new ArrayList<>();
         schedule.getOpeningHours().stream()
-                .filter(h -> h.getDayOfWeek() == date.getDayOfWeek())
+                .filter(h -> h.getDayOfWeek() == dayOfWeek)
                 .sorted(Comparator.comparing(OpeningHours::getOpenTime))
                 .forEach(h -> {
                     // Minutes since midnight avoid LocalTime wrapping past 24:00.

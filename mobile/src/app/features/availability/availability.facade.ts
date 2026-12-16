@@ -1,6 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
+import { onClubSwitch } from '../../core/club/club-switch';
 import { AvailabilityQuery, AvailabilityResponse } from '../../shared/models';
 import { AvailabilityApi } from './availability.api';
 
@@ -21,6 +22,14 @@ export class AvailabilityFacade {
 
   /** The day is full: render `result().alternativeDays` instead of slots. */
   readonly showAlternatives = computed(() => this._result()?.available === false);
+
+  constructor() {
+    onClubSwitch(() => {
+      this._query.set(null);
+      this._result.set(null);
+      this._error.set(null);
+    });
+  }
 
   /** UC: Get availability. */
   async getAvailability(query: AvailabilityQuery): Promise<void> {

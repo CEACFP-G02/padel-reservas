@@ -37,11 +37,11 @@ public class BookableSlots {
     }
 
     /**
-     * The court to book, locked until commit so a concurrent booking of it waits and then sees this one.
+     * The court of the club to book, locked until commit so a concurrent booking of it waits and then sees this one.
      * An inactive court is hidden (404) from clients; the owner is told it is inactive (400).
      */
-    public Court lockCourt(Long courtId, boolean owner) {
-        Court court = courtRepository.findByIdForUpdate(courtId)
+    public Court lockCourt(Long clubId, Long courtId, boolean owner) {
+        Court court = courtRepository.findByIdAndClubIdForUpdate(courtId, clubId)
                 .filter(c -> c.isActive() || owner)
                 .orElseThrow(() -> NotFoundException.of("Court", courtId));
         if (!court.isActive()) {

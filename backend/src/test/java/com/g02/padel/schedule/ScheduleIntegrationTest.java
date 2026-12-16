@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.g02.padel.club.ClubRepository;
 import com.g02.padel.court.Court;
 import com.g02.padel.court.CourtRepository;
 import com.g02.padel.shared.enums.CourtType;
@@ -31,12 +32,15 @@ class ScheduleIntegrationTest {
     private MockMvc mvc;
     @Autowired
     private CourtRepository courtRepository;
+    @Autowired
+    private ClubRepository clubs;
 
     private String url;
 
     @BeforeEach
     void setUp() {
         var court = new Court();
+        court.setClub(clubs.defaultClub());
         court.setName("Court " + UUID.randomUUID());
         court.setType(CourtType.WALL);
         url = "/api/v1/courts/" + courtRepository.save(court).getId() + "/schedule";

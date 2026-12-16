@@ -5,6 +5,8 @@ export interface RegisterRequest {
   email: string;
   password: string;
   phone?: string;
+  /** One of `GET /clubs/public`; omitted → the default club. */
+  clubId?: number;
 }
 
 export interface LoginRequest {
