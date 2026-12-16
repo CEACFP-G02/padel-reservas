@@ -19,7 +19,7 @@ REST API consumed by the admin web panel and the mobile app. This document is th
   ```json
   { "timestamp": "2026-06-08T07:00:00Z", "status": 404, "error": "Not Found", "message": "Court 12 not found", "path": "/api/v1/courts/12" }
   ```
-- **Status codes:** 200 OK, 201 Created, 204 No Content, 400 Bad Request, 401 Unauthorized, 403 Forbidden, 404 Not Found, 409 Conflict (e.g. slot already booked).
+- **Status codes:** 200 OK, 201 Created, 204 No Content, 400 Bad Request, 401 Unauthorized, 402 Payment Required (card charge declined), 403 Forbidden, 404 Not Found, 409 Conflict (e.g. slot already booked).
 
 Availability model: **computed** (option B). Only opening hours (schedule) and bookings are stored; free slots are derived on the fly by subtracting bookings and blocks from the court schedule.
 
@@ -192,10 +192,11 @@ Create body:
   "courtId": 3,
   "date": "2026-06-08",
   "slots": [ { "start": "07:00", "end": "08:00" } ],
-  "clientId": 42
+  "clientId": 42,
+  "paymentMethodId": 7
 }
 ```
-`courtId` is required: it is one of the `courtIds` the availability endpoint reported free for those slots. `clientId` is optional/ignored for CLIENT (taken from token) and required for OWNER manual booking. One booking covers one court with one or more consecutive slots. Returns `409` if any slot is no longer free on that court.
+`courtId` is required: it is one of the `courtIds` the availability endpoint reported free for those slots. `clientId` is optional/ignored for CLIENT (taken from token) and required for OWNER manual booking. `paymentMethodId` is optional: one of the CLIENT's saved cards (see *Payment methods*), needed only when credits do not cover every slot (see *Paying a client booking* below); it is ignored for the OWNER. One booking covers one court with one or more consecutive slots. Returns `409` if any slot is no longer free on that court.
 
 Create rules (`201` + the booking response below):
 - Each slot must be one of the court's schedule slots for that weekday (same `start`/`end` as `GET /courts/{id}/availability` lists), and the slots must be consecutive (any order in the body). Otherwise `400` (e.g. `"12:00-13:00 is outside the schedule of court 3"`, `"Slots must be consecutive"`), also when the court has no schedule.
@@ -204,6 +205,31 @@ Create rules (`201` + the booking response below):
 - Each slot's `price` is the schedule price at this moment (snapshot); `totalPrice` is their sum.
 - `404` if the court does not exist — or, for a CLIENT, is inactive (an OWNER gets `400 "Court 3 is inactive"`) — or if an OWNER's `clientId` is not a client. An OWNER without `clientId` → `400`.
 - An OWNER booking for an **inactive** client (one removed with `DELETE /users/{id}`, see Users) → `400` (`"Client 42 is inactive"`); nothing is booked. Reactivate the client first with `PATCH /users/{id} { "active": true }`. This rule is checked before the slots, so it wins over a `409`.
+
+Paying a client booking (CLIENT only) — **credit first, then money**:
+- With `N` requested slots and a credit balance `B` (see *Credits*), `k = min(B, N)` slots are paid with credits:
+  **one** `CONSUMPTION` transaction of `-k` is written to the client's ledger (none when `k = 0`). Credits cover
+  the earliest `k` slots.
+- The other `N - k` slots are paid in money: the sum of their slot price snapshots (`slots[].price`) is charged to
+  `paymentMethodId` through the payment gateway (test cards in *Payment methods*). A remainder priced `0.00` is
+  not charged.
+- Credits cover every slot → nothing is charged and `paymentMethodId` is not needed (if sent, it is ignored).
+- A money remainder without `paymentMethodId` → `400` (`"paymentMethodId is required to pay the 2 slots not covered by credits"`).
+- `paymentMethodId` that does not exist, was removed or belongs to another client → `404` (`"Payment method 7 not found"`).
+- Charge declined → `402` (`"Payment declined: the booking was not made"`).
+- **All or nothing:** on any error (`400`, `402`, `404`, `409`) nothing happens — no booking, no slot taken, no
+  credit consumed, no money charged. The slot rules (`400`/`409`) are checked before the payment. Only on full
+  success are the booking (with its per-slot price snapshots), the `CONSUMPTION` and the charge all made.
+- The create response is the booking response below plus a `payment` object:
+  ```json
+  "payment": { "creditsUsed": 1, "slotsChargedInMoney": 1, "amountCharged": 16.00, "paymentMethodId": 7,
+               "chargeReference": "ch_mock_3f1c…" }
+  ```
+  `creditsUsed` (integer, `k`), `slotsChargedInMoney` (integer, `N - k`), `amountCharged` (money, `0.00` when
+  nothing was charged), `paymentMethodId` and `chargeReference` (the gateway's charge id) are `null` when nothing
+  was charged. `payment` appears only in the `201` of a CLIENT's `POST /bookings`.
+- **OWNER manual booking is unaffected:** a booking the OWNER makes for a `clientId` does not use the client's
+  credits nor charge any card, and its response has no `payment`.
 
 Booking response (also returned by `GET /bookings/{id}`, and as the items of the paginated lists):
 ```json
@@ -385,6 +411,167 @@ Summary — `GET /dashboard/summary` → `200`. No query parameters; a CLIENT ge
   `GET /courts/{id}/availability`) minus those covered by a court block; a court without a schedule adds none.
   A slot is taken by a non-cancelled booking, the same rule as availability. `0` when nothing is bookable today.
 - `revenueToday` (money): sum of the slot price snapshots (`slots[].price`) of today's `CONFIRMED` bookings.
+
+---
+
+## Credit packs — `/api/v1/credit-packs`
+
+Prepaid packs of reservations the owner offers. There are exactly four packs, one per size
+(`5`, `10`, `15` and `20` reservations); the owner only sets their prices. Packs cannot be created or
+deleted. Every endpoint here is OWNER-only (a CLIENT gets `403`). Buying a pack is out of scope here.
+
+| Method | Path | Role | Purpose |
+|---|---|---|---|
+| GET | `/credit-packs` | OWNER | The four packs, by size |
+| PATCH | `/credit-packs/{id}` | OWNER | Update a pack's price. Body: `{ price }` |
+
+CreditPack:
+```json
+{ "id": 2, "size": 10, "price": 140.00 }
+```
+- `size` (integer): number of reservations in the pack — one of `5`, `10`, `15`, `20`. Read-only.
+- `price` (money): total price of the pack, EUR, `>= 0` with at most 2 decimals (`DECIMAL(8,2)`).
+
+The packs start with these prices (the price per reservation goes down as the pack grows):
+
+| size | price | per reservation |
+|---|---|---|
+| 5 | 75.00 | 15.00 |
+| 10 | 140.00 | 14.00 |
+| 15 | 195.00 | 13.00 |
+| 20 | 240.00 | 12.00 |
+
+List — `GET /credit-packs` → `200` + an array of the four packs (not paginated), sorted by `size`.
+
+Update price — `PATCH /credit-packs/2` → `200` + the updated pack:
+```json
+{ "price": 130.00 }
+```
+- `price` is required, `>= 0`, at most 2 decimals and at most `999999.99`; otherwise `400` with `fieldErrors`.
+- Only the price changes; any other field in the body (e.g. `size`) is ignored.
+- `404` if the pack does not exist.
+
+---
+
+## Payment methods — `/api/v1/payment-methods`
+
+Cards a client saves to pay later (e.g. for credit packs). Every endpoint is CLIENT-only and works on
+the caller's own methods: an OWNER gets `403`, an anonymous caller `401`.
+
+**Card data is never stored.** On create, the card goes to the payment gateway, which tokenises it; the
+API stores only the brand, the last 4 digits, the expiry, the gateway token and the `default`/`active`
+flags. The full card number (PAN) is never persisted, logged or returned, and neither is the token.
+
+| Method | Path | Role | Purpose |
+|---|---|---|---|
+| GET | `/payment-methods` | CLIENT | The caller's saved methods |
+| POST | `/payment-methods` | CLIENT | Add a card. Body: `{ cardNumber, expiry, holder }` |
+| PATCH | `/payment-methods/{id}` | CLIENT | Make it the default. Body: `{ "default": true }` |
+| DELETE | `/payment-methods/{id}` | CLIENT | Remove it |
+
+PaymentMethod:
+```json
+{ "id": 7, "brand": "VISA", "last4": "4242", "expiry": "2028-12", "default": true }
+```
+- `brand`: `VISA`, `MASTERCARD`, `AMEX` or `OTHER`, derived from the card number.
+- `last4`: last 4 digits of the card number.
+- `expiry`: expiry month, `YYYY-MM`.
+- `default` (boolean): the method used unless another is chosen. A client has at most one default.
+
+List — `GET /payment-methods` → `200` + an array of the caller's methods (not paginated), the default
+first, then in the order they were added. Removed methods are not listed.
+
+Add — `POST /payment-methods` → `201` + the new method:
+```json
+{ "cardNumber": "4242 4242 4242 4242", "expiry": "2028-12", "holder": "Ana López" }
+```
+- `cardNumber`: required, digits (spaces and dashes are ignored), 13–19 digits, valid Luhn checksum.
+  Otherwise `400` (`"Invalid card number"`); the number is never echoed back in the error.
+- `expiry`: required, `YYYY-MM`, not before the current month (`400` `"Card expired"`).
+- `holder`: required, max 100 characters. It is passed to the gateway and not stored.
+- Missing fields → `400` with `fieldErrors`; a malformed `expiry` → `400`.
+- The client's first method becomes the default; later ones do not.
+
+Make default — `PATCH /payment-methods/7` with `{ "default": true }` → `200` + the method. The
+client's previous default stops being the default. Only `true` is accepted; `false` or a missing
+`default` → `400` (`"Only {"default": true} is supported"`): to change the default, make another method
+the default.
+
+Remove — `DELETE /payment-methods/7` → `204`. The method is no longer listed or usable; if it was the
+default, the client has no default until they choose one.
+
+`404` (`"Payment method 7 not found"`) for an id that does not exist, belongs to another client or was
+removed.
+
+### Payment gateway (mocked)
+
+The gateway is mocked: no network calls and no real money. It tokenises cards as above and charges a
+token an amount (`APPROVED` or `DECLINED`). Test cards:
+
+| Card number | Result |
+|---|---|
+| `4242 4242 4242 4242` | VISA, charges approved |
+| `5555 5555 5555 4444` | MASTERCARD, charges approved |
+| `4000 0000 0002 0000` | VISA; any card ending in `0000` is **declined** on charge |
+| `4242 4242 4242 4241` | Rejected on add: fails the Luhn check |
+
+
+---
+
+## Credits — `/api/v1/credit`
+
+A client buys a credit pack (see *Credit packs*) with one of their saved cards (see *Payment methods*)
+and gets credits: **1 credit = 1 prepaid reservation**. Credits never expire.
+
+Credits are a ledger of transactions: a `PURCHASE` adds the pack's `size`; a `CONSUMPTION` subtracts the
+credits a client's booking used (see *Paying a client booking* under Bookings). The balance is the sum of the
+client's transactions. Every endpoint here is CLIENT-only and works on the caller's own credits: an
+OWNER gets `403`, an anonymous caller `401`.
+
+| Method | Path | Role | Purpose |
+|---|---|---|---|
+| POST | `/credit/purchases` | CLIENT | Buy a pack. Body: `{ packId, paymentMethodId }` |
+| GET | `/credit/balance` | CLIENT | The caller's current balance |
+| GET | `/credit/transactions` | CLIENT | The caller's transactions, paginated |
+
+CreditTransaction:
+```json
+{ "id": 31, "type": "PURCHASE", "credits": 10, "amount": 140.00, "packSize": 10, "paymentMethodId": 7,
+  "createdAt": "2026-06-08T10:15:00Z" }
+```
+- `type`: `PURCHASE` or `CONSUMPTION`.
+- `credits` (integer): change in the balance, in reservations — positive for a purchase (`+packSize`),
+  negative for a consumption.
+- `amount` (money): what was charged to the card for a purchase (the pack's price at that moment);
+  `null` for a consumption.
+- `packSize` (integer): the size of the pack bought; `null` for a consumption.
+- `paymentMethodId`: the card charged for a purchase; `null` for a consumption.
+- `createdAt` (timestamp): when it happened.
+
+Buy — `POST /credit/purchases` → `201`:
+```json
+{ "packId": 2, "paymentMethodId": 7 }
+```
+```json
+{ "balance": 15, "transaction": { "id": 31, "type": "PURCHASE", "credits": 10, "amount": 140.00,
+  "packSize": 10, "paymentMethodId": 7, "createdAt": "2026-06-08T10:15:00Z" } }
+```
+- The pack's current price is charged to the card through the payment gateway. If the charge is
+  approved, a `PURCHASE` transaction adds `packSize` credits and the response has the new `balance` and
+  that transaction. A pack priced `0.00` is not charged; its credits are added directly.
+- Charge declined → `402` (`"Payment declined: no credits were added"`) and nothing changes.
+- `packId` and `paymentMethodId` are required → otherwise `400` with `fieldErrors`.
+- `404` if the pack does not exist (`"Credit pack 2 not found"`) or the payment method does not exist, was
+  removed or belongs to another client (`"Payment method 7 not found"`).
+
+Balance — `GET /credit/balance` → `200`:
+```json
+{ "balance": 15 }
+```
+`0` for a client who never bought credits.
+
+Transactions — `GET /credit/transactions?page=0&size=20` → `200` + `PageResponse<CreditTransaction>`,
+most recent first (`createdAt` then `id`, descending). The order is fixed; `sort` is ignored.
 
 ---
 
