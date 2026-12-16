@@ -56,6 +56,23 @@ Availability model: **computed** (option B). Only opening hours (schedule) and b
   `active=false` filter returns an empty page — and `GET /courts/{id}` of an inactive court
   returns `404`, the same as a court that does not exist.
 
+**Rules and errors** (OWNER writes):
+
+- `POST` body: `name` required, not blank, max 100 characters; `type` and `indoor` required;
+  `active` optional (default `true`). `PATCH` body: any subset of those fields — only the fields
+  present change, and `name` must not be blank when present. Otherwise `400` with `fieldErrors`:
+  ```json
+  { "status": 400, "error": "Bad Request", "message": "Validation failed", "path": "/api/v1/courts",
+    "fieldErrors": { "name": "must not be blank", "type": "must not be null" } }
+  ```
+- Court names are unique, compared trimmed and ignoring case (`"Pista 1"` and `" pista 1 "`
+  clash). `POST`/`PATCH` with a name another court already uses → `409`
+  (`"Court name Pista 1 is already in use"`). Renaming a court to its own name is fine.
+- `PATCH`/`DELETE` of an unknown id → `404`.
+- `DELETE` is a soft delete: the court becomes inactive (`active: false`) and its bookings and
+  schedule are kept → `204`. Deleting an already inactive court is also `204`. An inactive court
+  can be reactivated with `PATCH { "active": true }`.
+
 ---
 
 ## Schedule — `/api/v1/courts/{id}/schedule`
@@ -186,6 +203,7 @@ Create rules (`201` + the booking response below):
 - A slot taken by a non-cancelled booking or a court block → `409` (`"07:00-08:00 is not available on court 3"`). Free/taken is the same computation as availability.
 - Each slot's `price` is the schedule price at this moment (snapshot); `totalPrice` is their sum.
 - `404` if the court does not exist — or, for a CLIENT, is inactive (an OWNER gets `400 "Court 3 is inactive"`) — or if an OWNER's `clientId` is not a client. An OWNER without `clientId` → `400`.
+- An OWNER booking for an **inactive** client (one removed with `DELETE /users/{id}`, see Users) → `400` (`"Client 42 is inactive"`); nothing is booked. Reactivate the client first with `PATCH /users/{id} { "active": true }`. This rule is checked before the slots, so it wins over a `409`.
 
 Booking response (also returned by `GET /bookings/{id}`, and as the items of the paginated lists):
 ```json
@@ -241,11 +259,40 @@ Reschedule — `PATCH /bookings/{id}` → `200` + the booking response. Body (re
 
 | Method | Path | Role | Purpose |
 |---|---|---|---|
-| GET | `/courts/{id}/blocks` | OWNER, CLIENT | Blocks for a court |
-| POST | `/courts/{id}/blocks` | OWNER | Create. Body: `{ date, start, end, reason }` |
+| GET | `/courts/{id}/blocks` | OWNER | Blocks for a court. Query: `from`, `to` (optional) |
+| POST | `/courts/{id}/blocks` | OWNER | Create. Body: `{ date, start, end, reason? }` |
 | DELETE | `/court-blocks/{id}` | OWNER | Remove block |
 
-Blocks remove the covered slots from availability.
+Blocks remove the covered slots from availability: a slot that overlaps a block (even partly) is not
+free. Every endpoint here is OWNER-only (a CLIENT gets `403`); clients only see the effect on availability.
+
+A block covers one time range of one day on one court (`start`/`end` are local times on `date`):
+```json
+{ "id": 9, "courtId": 3, "date": "2026-06-08", "start": "07:00", "end": "09:00", "reason": "Mantenimiento" }
+```
+`reason` is optional (`null` when not given).
+
+List — `GET /courts/3/blocks?from=2026-06-01&to=2026-06-30` → `200` + an array of blocks (not paginated):
+- Sorted by `date`, then `start`. `from`/`to` are optional and inclusive; without them every block of the
+  court is returned, past ones included. `from` after `to` → `400`.
+- `404` if the court does not exist (active or inactive courts can both be blocked).
+
+Create — `POST /courts/3/blocks` → `201` + the block:
+```json
+{ "date": "2026-06-08", "start": "07:00", "end": "09:00", "reason": "Mantenimiento" }
+```
+- `date`, `start` and `end` are required (`HH:mm`); `reason` max 255. Otherwise `400` with `fieldErrors`.
+- `end` must be after `start` → otherwise `400` (`"Block end must be after its start"`).
+- Not in the past: the block must end after now (server clock) → otherwise `400`
+  (`"Block 07:00-09:00 on 2026-06-08 is in the past"`). A block that has already started but not ended
+  is fine (it blocks the rest of the range).
+- **Overlap policy:** a block may not cover a `CONFIRMED` booking of that court — cancel or reschedule the
+  booking first. Otherwise `409` (`"Block 07:00-09:00 overlaps booking 5001 (08:00-09:00) on court 3"`).
+  Overlapping another block is allowed. Cancelled bookings do not count.
+- `404` if the court does not exist.
+
+Remove — `DELETE /court-blocks/{id}` → `204`; the covered slots become free again (unless booked or
+covered by another block). `404` if the block does not exist.
 
 ---
 
@@ -255,12 +302,59 @@ Blocks remove the covered slots from availability.
 |---|---|---|---|
 | GET | `/users` | OWNER | List clients. Query: `search`, pagination |
 | GET | `/users/{id}` | OWNER | Single client |
-| POST | `/users` | OWNER | Create client |
-| PATCH | `/users/{id}` | OWNER | Update client |
-| DELETE | `/users/{id}` | OWNER | Remove client |
+| POST | `/users` | OWNER | Create client. Body: `{ name, email, password, phone? }` |
+| PATCH | `/users/{id}` | OWNER | Update client. Body: any of `{ name, email, phone, active }` |
+| DELETE | `/users/{id}` | OWNER | Remove client (deactivate if it has bookings) |
 | GET | `/users/{id}/bookings` | OWNER | A client's bookings |
 
 Self profile edits go through `/auth/me` (PATCH) rather than `/users/{id}`.
+
+Every endpoint here is OWNER-only (a CLIENT gets `403`) and works on **clients only**: an OWNER account
+is never listed, and `GET`/`PATCH`/`DELETE /users/{id}` of an owner id is `404`, the same as an
+unknown id.
+
+Client response (`GET /users/{id}`, `POST`, `PATCH`, and the items of `GET /users`):
+```json
+{ "id": 42, "name": "Ana López", "email": "ana@padel.test", "phone": "600000000", "active": true }
+```
+`phone` is `null` when not given. `active: false` means the client was removed but kept because it has
+bookings; an inactive client cannot log in.
+
+List — `GET /users?search=ana&page=0&size=20` → `200` + `PageResponse<Client>`:
+- Active and inactive clients, sorted by `name` ascending unless `sort` is given.
+- `search` (optional) matches clients whose name, email or phone contains it, ignoring case.
+
+Create — `POST /users` → `201` + the client:
+```json
+{ "name": "Ana López", "email": "ana@padel.test", "password": "s3cret-pass", "phone": "600000000" }
+```
+- Same body and rules as `POST /auth/register`: `name` required, not blank, max 200; `email` required,
+  a valid email; `password` required, 8–72 characters (the owner hands it to the client); `phone`
+  optional, max 30. Otherwise `400` with `fieldErrors`.
+- The account is always a `CLIENT` and starts active, whatever else the body contains.
+- Emails are stored trimmed and lower-cased. An email any user already has → `409`
+  (`"Email ana@padel.test is already registered"`).
+
+Update — `PATCH /users/{id}` → `200` + the client. Only the fields present change:
+```json
+{ "phone": "611111111" }
+```
+- `name` must not be blank (max 200), `email` must be a valid email, `phone` max 30 (`""` clears it),
+  `active: true` reactivates a removed client. Otherwise `400` with `fieldErrors`.
+- Changing `email` to one another user already has → `409` (same message as create). Keeping the
+  client's own email is fine.
+- The password and the role cannot be changed here.
+
+Remove — `DELETE /users/{id}` → `204`:
+- A client with bookings (any status) is **soft-deleted**, like courts: it becomes `active: false` and
+  its bookings are kept. Removing an already inactive client is also `204`.
+- A client without bookings is deleted for good.
+
+A client's bookings — `GET /users/{id}/bookings?page=0&size=20` → `200` + `PageResponse<Booking>` (items are
+the booking response of *Bookings*):
+- Every booking of that client, any status (`CONFIRMED`, `CANCELLED`, `COMPLETED`), also for an inactive client.
+- Most recent first (`date` desc, then `id` desc) unless `sort` is given — the same order as `GET /bookings`.
+- `404` if the id does not exist or is not a client (`"Client 7 not found"`); a CLIENT gets `403`.
 
 ---
 
@@ -268,7 +362,29 @@ Self profile edits go through `/auth/me` (PATCH) rather than `/users/{id}`.
 
 | Method | Path | Role | Purpose |
 |---|---|---|---|
-| GET | `/dashboard/summary?from=&to=` | OWNER | Occupancy %, revenue, most-used courts for a period |
+| GET | `/dashboard/summary` | OWNER | Today's snapshot: active courts, bookings today and in the next 7 days, today's occupancy and revenue |
+
+Summary — `GET /dashboard/summary` → `200`. No query parameters; a CLIENT gets `403`.
+```json
+{
+  "date": "2026-06-08",
+  "activeCourts": 4,
+  "bookingsToday": 12,
+  "upcomingBookings": 37,
+  "occupancyRate": 41.7,
+  "revenueToday": 192.00
+}
+```
+- `date` (date): today by the server clock — the day the "today" figures refer to.
+- `activeCourts` (integer): courts with `active = true`.
+- `bookingsToday` (integer): `CONFIRMED` bookings dated today, on any court, whether their slots have started or not.
+- `upcomingBookings` (integer): `CONFIRMED` bookings dated in the next 7 days — tomorrow through today + 7
+  (today is `bookingsToday`).
+- `occupancyRate` (number, percentage `0`–`100`, one decimal): share of today's bookable slots on active courts
+  taken by a booking. Bookable slots are the court's schedule slots for today (the grid of
+  `GET /courts/{id}/availability`) minus those covered by a court block; a court without a schedule adds none.
+  A slot is taken by a non-cancelled booking, the same rule as availability. `0` when nothing is bookable today.
+- `revenueToday` (money): sum of the slot price snapshots (`slots[].price`) of today's `CONFIRMED` bookings.
 
 ---
 
