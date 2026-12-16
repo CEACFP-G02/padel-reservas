@@ -6,10 +6,11 @@ const config: CapacitorConfig = {
   // Angular build output (angular.json → outputPath.base, browser: '').
   webDir: 'www',
   server: {
-    // Serve the WebView from http://localhost instead of the default https://localhost, so calls to the backend over
-    // plain HTTP (http://10.0.2.2:8080 in the emulator) are not blocked as mixed content. Cleartext itself is allowed
-    // only for 10.0.2.2/localhost (android/app/src/main/res/xml/network_security_config.xml). Use 'https' for a
-    // release that talks to an HTTPS API.
+    // Serve the WebView from http://localhost (not the default https://localhost). That one origin works in both
+    // places: on the emulator it may call the local plain-HTTP backend (http://10.0.2.2:8080) without being blocked
+    // as mixed content, and in production it calls the HTTPS Cloud Run API, which an http origin is always allowed
+    // to do. Cleartext is permitted only for 10.0.2.2 and localhost (android/app/src/main/res/xml/
+    // network_security_config.xml); every other host, the API included, must be HTTPS.
     androidScheme: 'http',
   },
 };
