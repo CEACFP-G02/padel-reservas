@@ -2,5 +2,5 @@
 // printed by deploy/deploy-backend.sh (see deploy/README.md).
 export const environment = {
   production: true,
-  apiBaseUrl: 'https://REPLACE_WITH_CLOUD_RUN_URL/api/v1',
+  apiBaseUrl: 'https://padel-api-637962699210.europe-west1.run.app/api/v1',
 };

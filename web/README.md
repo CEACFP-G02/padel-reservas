@@ -1,10 +1,12 @@
 # padel-web — admin panel
 
+## Demo en línea
+
+- **Panel del propietario:** https://padel-reservas-g02.web.app — `owner@padel.test` / `Owner1234!`
+- **App móvil (APK Android):** https://padel-reservas-g02.web.app/padel-reservas.apk — `maria.cliente@padel.test` / `Owner1234!` (Android pedirá permitir la instalación de orígenes desconocidos)
+
 Angular admin panel for the **OWNER** actor of padel-reservas. It talks to the REST API in
 `../backend` (`/api/v1`). The API contract is specified in `docs/api.md`.
-
-> Scaffold only: facade methods and auth flows are TODO stubs that throw
-> `TODO: … — see docs/api.md#<section>`. API services contain the typed HTTP calls (tested against the contract).
 
 ## Run
 
@@ -16,8 +18,23 @@ npm run test:ci    # single run, no watch (used by CI)
 npm run build
 ```
 
-The API base URL is set in `src/environments/environment*.ts` (`apiBaseUrl`, default
-`http://localhost:8080/api/v1`).
+The API base URL is set in `src/environments/environment*.ts` (`apiBaseUrl`): `npm start` uses
+`environment.development.ts` (`http://localhost:8080/api/v1`); the production build (`npm run build`) uses
+`environment.prod.ts` (`https://padel-api-637962699210.europe-west1.run.app/api/v1`).
+
+## Despliegue
+
+El panel se publica en **Firebase Hosting**, sitio `padel-reservas-g02` (proyecto `depistage`):
+**https://padel-reservas-g02.web.app**. Desde la raíz del repositorio:
+
+```bash
+bash deploy/deploy-web.sh
+```
+
+El script ejecuta `npm ci`, `ng build --configuration production` y `firebase deploy --only hosting`. El sitio y la
+carpeta publicada (`dist/padel-web/browser`, con reescritura de todas las rutas a `index.html`) se definen en
+`firebase.json`. La build de producción sustituye `environment.ts` por `environment.prod.ts`, así que el panel
+desplegado llama a la API de Cloud Run: `https://padel-api-637962699210.europe-west1.run.app/api/v1`.
 
 ## Stack
 
