@@ -5,4 +5,4 @@ cd "$(dirname "$0")/../web"
 npm ci
 npx ng build --configuration production
 firebase deploy --only hosting --project "$FIREBASE_PROJECT"
-echo "Panel: https://${FIREBASE_PROJECT}.web.app"
+echo "Panel: https://${WEB_SITE}.web.app"

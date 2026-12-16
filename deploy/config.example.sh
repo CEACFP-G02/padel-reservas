@@ -9,5 +9,7 @@ export DB_USER="padel"
 export DB_PASSWORD="CAMBIA_ESTA_CLAVE"
 export JWT_SECRET="CAMBIA_POR_UN_SECRETO_LARGO_ALEATORIO"
 export FIREBASE_PROJECT="${GCP_PROJECT}"
+# Firebase Hosting site of the admin panel (also in web/firebase.json "site"); the APK is served from it too.
+export WEB_SITE="padel-reservas-g02"
 export APP_ORIGIN="http://localhost"
 export API_URL="${API_URL:-}"

@@ -13,4 +13,4 @@ PUB="$(find "$ROOT/web/dist" -maxdepth 3 -name index.html -printf '%h\n' | head 
 cp "$APK" "$PUB/padel-reservas.apk"
 cd "$ROOT/web"
 firebase deploy --only hosting --project "$FIREBASE_PROJECT"
-echo "APK: https://${FIREBASE_PROJECT}.web.app/padel-reservas.apk"
+echo "APK: https://${WEB_SITE}.web.app/padel-reservas.apk"
