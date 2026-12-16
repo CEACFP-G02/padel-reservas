@@ -7,3 +7,6 @@ mobile/android/key.properties
 
 # Screenshot credentials
 scripts/screenshots/.env
+
+# Firebase CLI cache
+.firebase/
